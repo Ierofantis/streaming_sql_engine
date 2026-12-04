@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>File compare · streaming-sql-engine</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2310141c'/%3E%3Cpath d='M3 5h6M3 11h6M9 5l4 3-4 3' fill='none' stroke='%233fae7b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.75 4.25h4l1.5 1.75h7v6.75h-12.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v7.5m0 0L5 7m3 3l3-3M3 13h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7m0-7l-7 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h9.5M9 4.5L12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.25l6.25 11h-12.5zM8 6.5v3.25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="11.6" r=".8" fill="currentColor"/></symbol>
+</svg>
+
+<header class="topbar">
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <span class="crumb">streaming-sql-engine</span>
+    <svg class="icon crumb-sep" aria-hidden="true"><use href="#i-chevron"/></svg>
+    <h1>File compare</h1>
+  </nav>
+  <p class="run-status" id="runStatus" role="status" aria-live="polite">Choose two files to compare</p>
+  <div class="topbar-actions">
+    <label class="inline-field" for="strategy">Join strategy</label>
+    <select id="strategy" class="select">
+      <option value="index">File index (low memory)</option>
+      <option value="index_rust">File index in Rust, all cores</option>
+      <option value="memory">In-memory hash</option>
+      <option value="merge">Merge (sorted files)</option>
+      <option value="merge_rust_1">Merge in Rust, 1 thread (sorted files)</option>
+      <option value="merge_rust">Merge in Rust, all cores (sorted files)</option>
+      <option value="duckdb">DuckDB (for comparison)</option>
+    </select>
+    <button id="runBtn" class="btn btn-primary" type="button" disabled>
+      <svg class="icon" aria-hidden="true"><use id="runIcon" href="#i-play"/></svg>
+      <span id="runLabel">Run</span>
+    </button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="editor" aria-label="Comparison setup">
+    <div class="panel">
+      <div class="panel-head"><h2>Sources</h2></div>
+      <div class="panel-body">
+        <div class="source" data-side="a">
+          <span class="side-badge side-a" aria-hidden="true">A</span>
+          <div class="source-main">
+            <label class="label" for="pathA">File A</label>
+            <div class="path-row">
+              <input id="pathA" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="C:\data\catalog.csv">
+              <button class="btn" type="button" data-browse="a"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
+            </div>
+            <p class="meta" id="metaA">CSV, TSV, JSONL or Excel</p>
+          </div>
+        </div>
+        <div class="source" data-side="b">
+          <span class="side-badge side-b" aria-hidden="true">B</span>
+          <div class="source-main">
+            <label class="label" for="pathB">File B</label>
+            <div class="path-row">
+              <input id="pathB" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="C:\data\supplier_feed.csv">
+              <button class="btn" type="button" data-browse="b"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
+            </div>
+            <p class="meta" id="metaB">CSV, TSV, JSONL or Excel</p>
+          </div>
+        </div>
+        <div class="demo-row">
+          <label class="label" for="demoRows">No files at hand? Generate synthetic demo files</label>
+          <div class="path-row">
+            <select id="demoRows" class="select">
+              <option value="200000">200,000 rows</option>
+              <option value="1000000">1,000,000 rows</option>
+              <option value="5000000">5,000,000 rows</option>
+            </select>
+            <button id="demoBtn" class="btn" type="button">Generate</button>
+          </div>
+          <label class="radio demo-sorted"><input type="checkbox" id="demoSorted"><span>Sorted by key, for merge join</span></label>
+          <p class="meta" id="demoNote" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Join</h2></div>
+      <div class="panel-body">
+        <fieldset class="group">
+          <legend class="label">Match rows where</legend>
+          <div class="key-row">
+            <span class="side-badge side-a" aria-hidden="true">A</span>
+            <select id="keyA" class="select grow" aria-label="Key column in file A" disabled></select>
+            <span class="equals" aria-hidden="true">=</span>
+            <span class="side-badge side-b" aria-hidden="true">B</span>
+            <select id="keyB" class="select grow" aria-label="Key column in file B" disabled></select>
+          </div>
+          <p class="meta" id="keyHint">Pick both files to choose the key columns.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend class="label">Show</legend>
+          <div class="radio-list" id="modeList">
+            <label class="radio"><input type="radio" name="mode" value="matches" checked><span>Rows in both files</span></label>
+            <label class="radio"><input type="radio" name="mode" value="only_a"><span>Rows only in A</span></label>
+            <label class="radio"><input type="radio" name="mode" value="only_b"><span>Rows only in B</span></label>
+            <label class="radio"><input type="radio" name="mode" value="differ"><span>Matched rows whose values differ</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="group" id="pairsGroup" hidden>
+          <legend class="label">Compare these columns</legend>
+          <div id="pairs"></div>
+          <button id="addPair" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add column pair</button>
+          <p class="meta">Numbers are compared as numbers, so 10.50 equals 10.5.</p>
+        </fieldset>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Generated SQL</h2></div>
+      <pre class="sql mono" id="sql" tabindex="0">Pick both files to see the query.</pre>
+    </div>
+  </section>
+
+  <section class="dash" aria-label="Run monitor">
+    <div class="banner" id="banner" role="alert" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <p id="bannerText"></p>
+      <button class="btn btn-quiet btn-icon" type="button" id="bannerClose" aria-label="Dismiss message"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="stats">
+      <div class="panel stat">
+        <h2>Rows out</h2>
+        <p class="stat-value"><span id="statOut">–</span></p>
+        <p class="stat-sub" id="statOutSub">No run yet</p>
+      </div>
+      <div class="panel stat">
+        <h2>Throughput</h2>
+        <p class="stat-value"><span id="statRate">–</span><span class="unit">rows/s</span></p>
+        <p class="stat-sub" id="statRateSub">Rows read per second</p>
+      </div>
+      <div class="panel stat">
+        <h2>Memory</h2>
+        <p class="stat-value"><span id="statMem">–</span><span class="unit">MB</span></p>
+        <p class="stat-sub" id="statMemSub">Private memory of the run's process</p>
+      </div>
+      <div class="panel stat">
+        <h2>Elapsed</h2>
+        <p class="stat-value"><span id="statTime">–</span><span class="unit" id="statTimeUnit">s</span></p>
+        <p class="stat-sub" id="statTimeSub">Idle</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Join flow</h2><p class="panel-note" id="flowNote"></p></div>
+      <div class="flow" id="flow">
+        <div class="lane" id="laneBuild">
+          <span class="lane-step">1</span>
+          <div class="lane-name"><span class="side-badge side-b" aria-hidden="true">B</span><span class="lane-title">Index file B</span></div>
+          <div class="track" role="progressbar" aria-label="File B indexed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill fill-b"></div></div>
+          <span class="lane-value">–</span>
+        </div>
+        <div class="lane" id="laneProbe">
+          <span class="lane-step">2</span>
+          <div class="lane-name"><span class="side-badge side-a" aria-hidden="true">A</span><span class="lane-title">Stream file A</span></div>
+          <div class="track" role="progressbar" aria-label="File A streamed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill fill-a"></div></div>
+          <span class="lane-value">–</span>
+        </div>
+        <div class="lane" id="laneOut">
+          <span class="lane-step"></span>
+          <div class="lane-name"><span class="side-badge side-out" aria-hidden="true"><svg class="icon"><use href="#i-arrow"/></svg></span><span class="lane-title">Rows out</span></div>
+          <div class="track" role="progressbar" aria-label="Share of rows written out" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill fill-out"></div></div>
+          <span class="lane-value">–</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Throughput</h2>
+          <ul class="legend" aria-label="Legend">
+            <li><span class="key key-a"></span>reading A</li>
+            <li><span class="key key-b"></span>reading B</li>
+          </ul>
+        </div>
+        <div class="chart" id="chartRate" role="img" aria-label="Rows read per second over time. No data yet."></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Memory</h2><p class="panel-note">MB, private to the run's process</p></div>
+        <div class="chart" id="chartMem" role="img" aria-label="Memory in megabytes over time. No data yet."></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="tabs" role="tablist" aria-label="Table">
+          <button class="tab" role="tab" id="tabResult" aria-selected="false" aria-controls="tablePanel" data-tab="result" type="button">Result</button>
+          <button class="tab" role="tab" id="tabA" aria-selected="true" aria-controls="tablePanel" data-tab="a" type="button"><span class="side-badge side-a" aria-hidden="true">A</span>File A</button>
+          <button class="tab" role="tab" id="tabB" aria-selected="false" aria-controls="tablePanel" data-tab="b" type="button"><span class="side-badge side-b" aria-hidden="true">B</span>File B</button>
+        </div>
+        <p class="panel-note" id="tableNote"></p>
+        <a class="btn" id="downloadBtn" hidden download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</a>
+      </div>
+      <div class="table-wrap" id="tablePanel" role="tabpanel" tabindex="0">
+        <table class="grid" id="grid"><thead></thead><tbody></tbody></table>
+        <p class="empty" id="tableEmpty">Pick a file to preview its first rows.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Runs this session</h2><p class="panel-note">Run the same comparison with another join strategy to compare time and memory.</p></div>
+      <div class="table-wrap runs-wrap">
+        <table class="grid runs" id="runs">
+          <thead><tr>
+            <th scope="col">Started</th><th scope="col">Shows</th><th scope="col">Strategy</th>
+            <th scope="col" class="num">Rows out</th><th scope="col" class="num">Time</th>
+            <th scope="col" class="num">Rows/s</th><th scope="col">Peak memory</th><th scope="col">State</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="runsEmpty">No runs yet.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="tooltip" id="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

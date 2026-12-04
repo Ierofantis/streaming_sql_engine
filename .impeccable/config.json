@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "app/static/index.html"
+        ],
+        "createdAt": "2026-12-04T20:47:08.800Z",
+        "reason": "finish reviewer: dense dashboard, 30px stat figures against 13px body carry the hierarchy; not user confirmed"
+      }
+    ]
+  }
+}

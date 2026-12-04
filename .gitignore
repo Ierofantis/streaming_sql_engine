@@ -165,6 +165,11 @@ cython_debug/
 .\#*
 
 # Project-specific
+native/target/
+.playwright-mcp/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
 *.log
 .pypirc
 

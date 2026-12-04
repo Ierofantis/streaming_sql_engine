@@ -155,6 +155,29 @@ class ProjectIterator:
         self.projections = projections
         self.debug = debug
         self._row_count = 0
+        # Resolve output names and column keys once, not on every row
+        self._plan = [self._compile(expr) for expr in projections]
+    
+    @staticmethod
+    def _compile(expr):
+        """
+        Turn a SELECT expression into (output_key, row_key, bare_name, expression).
+        
+        Plain columns (with or without AS) carry their row keys and no expression,
+        so each row costs a dictionary lookup. Anything else is evaluated per row.
+        """
+        if isinstance(expr, exp.Alias):
+            key, inner = expr.alias, expr.this
+        elif isinstance(expr, exp.Column):
+            key, inner = expr.name, expr
+        else:
+            return (str(expr), None, None, expr)
+        
+        if isinstance(inner, exp.Column):
+            name = inner.name
+            row_key = f"{inner.table}.{name}" if inner.table else name
+            return (key, row_key, name, None)
+        return (key, None, None, inner)
     
     def __iter__(self):
         return self
@@ -167,30 +190,14 @@ class ProjectIterator:
             print(f"     Projected {self._row_count:,} result rows")
         
         result = {}
-        
-        for expr in self.projections:
-            if isinstance(expr, exp.Alias):
-                # SELECT col AS alias
-                alias = expr.alias
-                value = evaluate_expression(expr.this, row)
-                result[alias] = value
-            elif isinstance(expr, exp.Column):
-                # SELECT alias.col
-                col_name = f"{expr.table}.{expr.name}" if expr.table else expr.name
-                if col_name in row:
-                    # Use column name as key (or last part if no alias)
-                    key = expr.name
-                    result[key] = row[col_name]
-                else:
-                    # Column not found - this can happen in LEFT JOIN when right side has no match
-                    # Return None (NULL) for missing columns (SQL standard behavior)
-                    key = expr.name
-                    result[key] = None
+        for key, row_key, name, expr in self._plan:
+            if expr is not None:
+                result[key] = evaluate_expression(expr, row)
+            elif row_key in row:
+                result[key] = row[row_key]
             else:
-                # Simple expression - use string representation as key
-                value = evaluate_expression(expr, row)
-                key = str(expr)
-                result[key] = value
+                # A column absent from the row is NULL: the unmatched side of a LEFT JOIN
+                result[key] = row.get(name)
         
         return result
 
@@ -417,11 +424,13 @@ class LookupJoinIterator:
     
 class MergeJoinIterator:
     """
-    Performs join using merge algorithm when both sides are sorted.
-    Note: This is a simplified implementation that works best when keys are unique.
-    For duplicate keys, it may not produce all combinations efficiently.
+    Joins two inputs that are both sorted by the join key.
+
+    Holds one left row plus the group of right rows that share the current
+    key, so memory does not grow with input size. Repeated keys on either
+    side produce every combination.
     """
-    
+
     def __init__(
         self,
         left_source,
@@ -441,136 +450,61 @@ class MergeJoinIterator:
         self.right_table = right_table
         self.right_alias = right_alias or right_table
         self.debug = debug
-        
-        # Initialize right iterator
+
         self.right_iterator = iter(self.right_source_fn())
-        self._right_row = None
         self._join_count = 0
-        self._left_row = None
-        
-        # Buffer for right rows with same key (handles duplicates)
-        self._right_buffer = []
-        self._right_buffer_index = 0
-        self._current_right_key = None
-    
+        self._rows = self._generate()
+
     def __iter__(self):
         return self
-    
-    def _advance_right(self) -> bool:
-        """Advance right iterator and return True if successful."""
+
+    def __next__(self):
+        return next(self._rows)
+
+    def _next_right(self):
+        """Next right row with its columns prefixed, or None at the end."""
         try:
             raw_right = next(self.right_iterator)
-            # Prefix columns
-            self._right_row = {}
-            for key, value in raw_right.items():
-                prefixed_key = f"{self.right_alias}.{key}"
-                self._right_row[prefixed_key] = value
-            return True
         except StopIteration:
-            self._right_row = None
-            return False
-    
-    def _fill_right_buffer(self, target_key):
-        """Fill right buffer with all rows matching target_key."""
-        self._right_buffer = []
-        self._right_buffer_index = 0
-        
-        if self._right_row is None:
-            if not self._advance_right():
-                return
-        
-        right_key_value = self._get_key_value(self._right_row, self.right_key)
-        
-        # Collect all right rows with matching key
-        while right_key_value == target_key:
-            self._right_buffer.append(self._right_row)
-            if not self._advance_right():
-                break
-            right_key_value = self._get_key_value(self._right_row, self.right_key)
-    
-    def __next__(self):
-        while True:
-            # Get next left row if needed
-            if self._left_row is None:
-                try:
-                    self._left_row = next(self.left_source)
-                except StopIteration:
-                    raise StopIteration
-            
-            left_key_value = self._get_key_value(self._left_row, self.left_key)
-            
-            # If we have a buffer with matching key and still have rows to process, use it
-            # This handles the case where we've already filled the buffer and are processing multiple matches
-            if (self._current_right_key == left_key_value and 
-                self._right_buffer_index < len(self._right_buffer)):
-                # Yield current combination from buffer
-                right_row = self._right_buffer[self._right_buffer_index]
-                self._right_buffer_index += 1
-                
-                # Save left_row before potentially clearing it
-                result = {**self._left_row, **right_row}
-                
-                # If buffer exhausted, prepare for next left row
-                if self._right_buffer_index >= len(self._right_buffer):
-                    self._right_buffer_index = 0
-                    self._current_right_key = None  # Clear current key to force refill on next left row
-                    self._left_row = None
-                
-                self._join_count += 1
-                if self.debug and self._join_count % 10000 == 0:
-                    print(f"      Merge join: {self._join_count:,} rows matched")
-                return result
-            
-            # No buffer or buffer exhausted, need to advance right iterator
-            # Move right until right_key >= left_key
-            while self._right_row is None or \
-                self._get_key_value(self._right_row, self.right_key) < left_key_value:
-                if not self._advance_right():
-                    if self.join_type == "LEFT":
-                        result = self._left_row.copy()
-                        self._left_row = None
-                        return result
-                    raise StopIteration
-            
-            right_key_value = self._get_key_value(self._right_row, self.right_key)
-            
-            if right_key_value > left_key_value:
-                if self.join_type == "LEFT":
-                    result = self._left_row.copy()
-                    self._left_row = None
-                    return result
-                self._left_row = None
-                continue
-            
-            # right_key == left_key → buffer all matches
-            self._fill_right_buffer(left_key_value)
-            self._current_right_key = left_key_value
-            self._right_buffer_index = 0  # Reset buffer index for new key
-            
-            if not self._right_buffer:
-                if self.join_type == "LEFT":
-                    result = self._left_row.copy()
-                    self._left_row = None
-                    return result
-                self._left_row = None
-                continue
-            
-            # Yield first combination from buffer
-            right_row = self._right_buffer[self._right_buffer_index]
-            self._right_buffer_index += 1
-            
-            result = {**self._left_row, **right_row}
-            
-            # If buffer exhausted, prepare for next left row
-            if self._right_buffer_index >= len(self._right_buffer):
-                self._right_buffer_index = 0
-                self._left_row = None
-            
-            self._join_count += 1
-            if self.debug and self._join_count % 10000 == 0:
-                print(f"      Merge join: {self._join_count:,} rows matched")
-            return result
-    
+            return None
+        prefix = self.right_alias
+        return {f"{prefix}.{key}": value for key, value in raw_right.items()}
+
+    def _generate(self):
+        left_key, right_key = self.left_key, self.right_key
+        keep_unmatched = self.join_type == "LEFT"
+        key_of = self._get_key_value
+
+        right_row = self._next_right()
+        group = []          # right rows whose key equals group_key
+        group_key = None
+        have_group = False
+
+        for left_row in self.left_source:
+            key = key_of(left_row, left_key)
+
+            if not have_group or key != group_key:
+                # Move the right side up to this key and collect its group.
+                while right_row is not None and key_of(right_row, right_key) < key:
+                    right_row = self._next_right()
+                group = []
+                while right_row is not None and key_of(right_row, right_key) == key:
+                    group.append(right_row)
+                    right_row = self._next_right()
+                group_key = key
+                have_group = True
+
+            if group:
+                for match in group:
+                    self._join_count += 1
+                    if self.debug and self._join_count % 10000 == 0:
+                        print(f"      Merge join: {self._join_count:,} rows matched")
+                    yield {**left_row, **match}
+            elif keep_unmatched:
+                yield left_row.copy()
+            elif right_row is None:
+                return  # the right side is finished; nothing further can match
+
     def _get_key_value(self, row, key):
         """Extract join key value from a row."""
         if key in row:

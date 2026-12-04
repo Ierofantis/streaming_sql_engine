@@ -6,7 +6,7 @@ Inspired by the user's efficient mmap-based approach.
 """
 
 from typing import Dict, List, Set, Optional, Any, Callable
-from ..storage.mmap_index import MmapPositionIndex, create_mmap_index_from_source
+from ..storage.file_index import FilePositionIndex
 
 
 def _extract_column_from_key(key: str) -> str:
@@ -38,7 +38,8 @@ class MmapLookupJoinIterator:
         right_alias: str,
         right_table_filename: Optional[str] = None,
         required_columns: Optional[Set[str]] = None,
-        debug: bool = False
+        debug: bool = False,
+        index_progress: Optional[Callable] = None
     ):
         """
         Args:
@@ -52,6 +53,8 @@ class MmapLookupJoinIterator:
             right_table_filename: Optional filename if source is file-based (enables mmap)
             required_columns: Set of column names to include (column pruning)
             debug: Enable debug output
+            index_progress: Optional callback(rows_indexed, bytes_done, bytes_total)
+                called while the file index is built
         """
         self.left_source = left_source
         self.right_source_fn = right_source_fn
@@ -66,38 +69,27 @@ class MmapLookupJoinIterator:
         # Extract column name from right key
         self.right_table_col = _extract_column_from_key(right_key)
         
-        # Try to use mmap-based index if filename provided
-        self.mmap_index: Optional[MmapPositionIndex] = None
+        # Position index over the file (CSV, TSV or JSONL) if a filename is provided
+        self.mmap_index: Optional[FilePositionIndex] = None
         self.lookup_index: Dict[Any, List[Dict]] = {}
-        
+
         if right_table_filename:
             try:
-                # Use mmap-based position index (with Polars for faster building)
-                # Check if Polars is available for faster index building
-                try:
-                    import polars as pl
-                    use_polars_for_index = True
-                except ImportError:
-                    use_polars_for_index = False
-                
-                self.mmap_index = MmapPositionIndex(
+                self.mmap_index = FilePositionIndex(
                     right_table_filename,
                     self.right_table_col,
                     debug=debug,
-                    use_polars=use_polars_for_index  # Use Polars for faster building
+                    progress=index_progress
                 )
                 if self.debug:
-                    if use_polars_for_index:
-                        print(f"      Using mmap position index with Polars for {right_table} (low memory, fast)")
-                    else:
-                        print(f"      Using mmap position index for {right_table} (low memory)")
+                    print(f"      Using file position index for {right_table} (low memory)")
             except Exception as e:
                 if self.debug:
-                    print(f"      Mmap index failed: {e}, falling back to in-memory")
+                    print(f"      File index failed: {e}, falling back to in-memory")
                     import traceback
                     traceback.print_exc()
                 self.mmap_index = None
-        
+
         # If mmap not available, build in-memory index
         if self.mmap_index is None:
             if self.debug:
@@ -109,7 +101,6 @@ class MmapLookupJoinIterator:
         self._right_matches = []
         self._match_index = 0
         self._join_count = 0
-        self._get_matches_call_count = 0  # Track _get_matches calls for debugging
     
     def _build_in_memory_index(self):
         """Fallback: Build traditional in-memory index."""
@@ -143,56 +134,21 @@ class MmapLookupJoinIterator:
     def _get_matches(self, key_value: Any) -> List[Dict]:
         """
         Get matching rows for a key value.
-        
-        Uses mmap index if available, otherwise in-memory index.
+
+        Uses the file index if available, otherwise the in-memory index.
         """
-        if self.mmap_index is not None:
-            # Ensure join key column is always included in required_columns for column pruning
-            # (needed for the join to work, even if not in SELECT clause)
-            required_cols = set(self.required_columns) if self.required_columns else None
-            if required_cols is not None:
-                # Always include the join key column (without prefix)
-                required_cols.add(self.right_table_col)
-            
-            # Debug first few lookups (always show, not just when debug=True)
-            if self._get_matches_call_count < 3:
-                print(f"      [MMAP _get_matches #{self._get_matches_call_count}] key_value={key_value} (type: {type(key_value).__name__})")
-                print(f"      [MMAP _get_matches] required_cols={required_cols}")
-                print(f"      [MMAP _get_matches] right_table_col={self.right_table_col}")
-                print(f"      [MMAP _get_matches] mmap_index exists: {self.mmap_index is not None}")
-                if self.mmap_index:
-                    print(f"      [MMAP _get_matches] key exists in index: {key_value in self.mmap_index.position_index}")
-                    if key_value in self.mmap_index.position_index:
-                        print(f"      [MMAP _get_matches] positions: {self.mmap_index.get_positions(key_value)}")
-            
-            # Read rows from disk using mmap
-            try:
-                rows = self.mmap_index.get_rows(key_value, required_columns=required_cols)
-            except Exception as e:
-                print(f"      [MMAP _get_matches] ERROR calling get_rows: {e}")
-                rows = []
-            
-            if self._get_matches_call_count < 3:
-                print(f"      [MMAP _get_matches] Found {len(rows)} rows")
-                if rows:
-                    print(f"      [MMAP _get_matches] First row: {rows[0]}")
-                else:
-                    print(f"      [MMAP _get_matches] WARNING: No rows returned!")
-            
-            self._get_matches_call_count += 1
-            
-            # Prefix columns with right alias
-            prefixed_rows = []
-            for row in rows:
-                prefixed_row = {f"{self.right_alias}.{key}": value 
-                              for key, value in row.items()}
-                prefixed_rows.append(prefixed_row)
-            
-            return prefixed_rows
-        else:
-            # Use in-memory index
+        if self.mmap_index is None:
             return self.lookup_index.get(key_value, [])
-    
+
+        # The join key column is always read, even if it is not in the SELECT list
+        required_cols = set(self.required_columns) if self.required_columns else None
+        if required_cols is not None:
+            required_cols.add(self.right_table_col)
+
+        rows = self.mmap_index.get_rows(key_value, required_columns=required_cols)
+        alias = self.right_alias
+        return [{f"{alias}.{key}": value for key, value in row.items()} for row in rows]
+
     def __iter__(self):
         return self
     
@@ -208,20 +164,12 @@ class MmapLookupJoinIterator:
             # Get join key value from left row
             try:
                 left_key_value = self._get_key_value(self._left_row, self.left_key)
-                # Always show debug for first few rows
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN #{self._join_count}] Extracted left_key_value={left_key_value} (type: {type(left_key_value).__name__}) from left_key={self.left_key}")
-                    print(f"      [MMAP JOIN] Left row keys sample: {list(self._left_row.keys())[:5]}")
-            except KeyError as e:
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN] KeyError extracting left key: {e}")
+            except KeyError:
                 self._left_row = None
                 continue
             
             # Skip rows with None join keys
             if left_key_value is None:
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN] WARNING: left_key_value is None, returning left row with NULLs")
                 if self.join_type == "INNER":
                     self._left_row = None
                     continue
@@ -233,28 +181,10 @@ class MmapLookupJoinIterator:
             
             # Get matching right rows
             if self._match_index == 0:
-                # Debug output (always show first few)
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN #{self._join_count}] Calling _get_matches with left_key_value={left_key_value} (type: {type(left_key_value).__name__})")
-                    print(f"      [MMAP JOIN] required_columns: {self.required_columns}")
-                    print(f"      [MMAP JOIN] right_table_col: {self.right_table_col}")
-                
                 matches = self._get_matches(left_key_value)
-                
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN] Found {len(matches)} raw matches")
-                    if matches:
-                        print(f"      [MMAP JOIN] First match: {matches[0]}")
-                
-                self._right_matches = [m for m in matches 
+                self._right_matches = [m for m in matches
                                      if m is not None and isinstance(m, dict)]
-                if self._join_count < 3:
-                    print(f"      [MMAP JOIN] Filtered matches: {len(self._right_matches)}")
-                    if self._right_matches:
-                        print(f"      [MMAP JOIN] First filtered match keys: {list(self._right_matches[0].keys())}")
-                    else:
-                        print(f"      [MMAP JOIN] WARNING: No valid matches after filtering!")
-            
+
             # Handle INNER JOIN
             if self.join_type == "INNER":
                 if not self._right_matches:

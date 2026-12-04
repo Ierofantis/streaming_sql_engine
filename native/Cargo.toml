@@ -1,0 +1,22 @@
+[package]
+name = "sse_native"
+version = "0.1.0"
+edition = "2021"
+description = "Native join kernels for streaming-sql-engine"
+license = "MIT"
+
+[lib]
+name = "sse_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+csv = "1.4"
+csv-core = "0.1"
+memchr = "2.8"
+memmap2 = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T20:36:27Z",
+  "title": "Design System: File Compare",
+  "extensions": {
+    "colorMeta": {
+      "file-a-amber": {
+        "role": "primary",
+        "displayName": "File A Amber",
+        "tonalRamp": ["oklch(18% 0.04 75)", "oklch(30% 0.07 75)", "oklch(42% 0.10 75)", "oklch(55% 0.12 75)", "oklch(69% 0.13 75)", "oklch(79% 0.11 75)", "oklch(88% 0.07 75)", "oklch(95% 0.03 75)"]
+      },
+      "file-b-sky": {
+        "role": "primary",
+        "displayName": "File B Sky",
+        "tonalRamp": ["oklch(18% 0.04 250)", "oklch(30% 0.07 250)", "oklch(42% 0.10 250)", "oklch(54% 0.12 250)", "oklch(66% 0.12 250)", "oklch(77% 0.09 250)", "oklch(87% 0.06 250)", "oklch(95% 0.02 250)"]
+      },
+      "output-green": {
+        "role": "secondary",
+        "displayName": "Output Green",
+        "tonalRamp": ["oklch(18% 0.04 160)", "oklch(30% 0.07 160)", "oklch(42% 0.10 160)", "oklch(55% 0.12 160)", "oklch(67% 0.13 160)", "oklch(78% 0.10 160)", "oklch(88% 0.06 160)", "oklch(95% 0.03 160)"]
+      },
+      "memory-violet": {
+        "role": "secondary",
+        "displayName": "Memory Violet",
+        "tonalRamp": ["oklch(18% 0.05 290)", "oklch(30% 0.09 290)", "oklch(42% 0.12 290)", "oklch(54% 0.15 290)", "oklch(66% 0.15 290)", "oklch(77% 0.11 290)", "oklch(87% 0.06 290)", "oklch(95% 0.03 290)"]
+      },
+      "difference-coral": {
+        "role": "tertiary",
+        "displayName": "Difference Coral",
+        "tonalRamp": ["oklch(18% 0.05 30)", "oklch(30% 0.09 30)", "oklch(43% 0.12 30)", "oklch(57% 0.15 30)", "oklch(70% 0.15 30)", "oklch(80% 0.10 30)", "oklch(88% 0.06 30)", "oklch(95% 0.03 30)"]
+      },
+      "difference-wash": {
+        "role": "tertiary",
+        "displayName": "Difference Wash",
+        "tonalRamp": ["rgba(236, 122, 102, 0.06)", "rgba(236, 122, 102, 0.10)", "rgba(236, 122, 102, 0.16)", "rgba(236, 122, 102, 0.26)", "rgba(236, 122, 102, 0.40)", "rgba(236, 122, 102, 0.55)", "rgba(236, 122, 102, 0.75)", "rgba(236, 122, 102, 1)"]
+      },
+      "focus-blue": {
+        "role": "tertiary",
+        "displayName": "Focus Blue",
+        "tonalRamp": ["oklch(18% 0.04 255)", "oklch(30% 0.07 255)", "oklch(43% 0.10 255)", "oklch(56% 0.12 255)", "oklch(68% 0.12 255)", "oklch(80% 0.09 255)", "oklch(89% 0.05 255)", "oklch(95% 0.02 255)"]
+      },
+      "bar":         { "role": "neutral", "displayName": "Bar",         "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "ground":      { "role": "neutral", "displayName": "Ground",      "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "panel":       { "role": "neutral", "displayName": "Panel",       "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "raised":      { "role": "neutral", "displayName": "Raised",      "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "hover":       { "role": "neutral", "displayName": "Hover",       "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "line":        { "role": "neutral", "displayName": "Line",        "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "line-strong": { "role": "neutral", "displayName": "Line Strong", "tonalRamp": ["#0a0d13", "#0e121a", "#171c26", "#1e2532", "#252d3c", "#2a3242", "#3d4860", "#8591a8"] },
+      "faint":       { "role": "neutral", "displayName": "Faint",       "tonalRamp": ["#171c26", "#252d3c", "#3d4860", "#8591a8", "#a3aec2", "#cfd6e4", "#e6eaf2", "#ffffff"] },
+      "muted":       { "role": "neutral", "displayName": "Muted",       "tonalRamp": ["#171c26", "#252d3c", "#3d4860", "#8591a8", "#a3aec2", "#cfd6e4", "#e6eaf2", "#ffffff"] },
+      "text":        { "role": "neutral", "displayName": "Text",        "tonalRamp": ["#171c26", "#252d3c", "#3d4860", "#8591a8", "#a3aec2", "#cfd6e4", "#e6eaf2", "#ffffff"] }
+    },
+    "typographyMeta": {
+      "display":  { "displayName": "Stat figure", "purpose": "The four stat figures only; 24px below 760px." },
+      "headline": { "displayName": "Screen name", "purpose": "The current screen in the top-bar breadcrumb." },
+      "title":    { "displayName": "Panel title", "purpose": "Panel titles; stat panel titles use weight 500 in muted." },
+      "body":     { "displayName": "Body", "purpose": "Controls, status line, lane names and values; weight 500 on buttons and tabs." },
+      "label":    { "displayName": "Label", "purpose": "Field labels and legends in muted; hints, notes and empty states at weight 400 in faint." },
+      "mono":     { "displayName": "Data mono", "purpose": "Paths, generated SQL, cell data and measured numbers in tables." }
+    },
+    "shadows": [
+      { "name": "floating-tooltip", "value": "0 6px 18px rgba(0, 0, 0, 0.5)", "purpose": "The chart tooltip only; resting surfaces carry no shadow." }
+    ],
+    "motion": [
+      { "name": "control-state", "value": "background-color 120ms, border-color 120ms", "purpose": "Button hover and pressed changes." },
+      { "name": "bar-reading", "value": "width 220ms linear", "purpose": "Join flow fills moving to a new reading." },
+      { "name": "reduced-motion", "value": "transition: none", "purpose": "All transitions are removed under prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [
+      { "name": "stack-editor", "value": "1180px" },
+      { "name": "compact", "value": "760px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action: Browse, Generate, Download CSV.",
+      "html": "<button class=\"ds-btn\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M1.75 4.25h4l1.5 1.75h7v6.75h-12.5z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/></svg>Browse</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line-strong, #3d4860); border-radius: 4px; background: var(--raised, #1e2532); color: var(--text, #e6eaf2); font: 500 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; } .ds-btn:hover { background: var(--hover, #252d3c); border-color: var(--faint, #8591a8); } .ds-btn:active { background: var(--line, #2a3242); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-icon { width: 14px; height: 14px; flex: none; }"
+    },
+    {
+      "name": "Primary Button (Run)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one emphatic action; the lightest surface on the screen.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M5 3.5v9l7-4.5z\" fill=\"currentColor\"/></svg>Run</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 84px; padding: 0 10px; border: 1px solid var(--text, #e6eaf2); border-radius: 4px; background: var(--text, #e6eaf2); color: #0e121a; font: 600 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 120ms, border-color 120ms; } .ds-btn-primary:hover { background: #fff; border-color: #fff; } .ds-btn-primary:active { background: #cfd6e4; } .ds-btn-primary:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-icon { width: 14px; height: 14px; flex: none; }"
+    },
+    {
+      "name": "Primary Button, running (Stop)",
+      "kind": "button",
+      "refersTo": "button-primary-running",
+      "description": "The Run button while a job is in progress.",
+      "html": "<button class=\"ds-btn-stop\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"8\" height=\"8\" rx=\"1\" fill=\"currentColor\"/></svg>Stop</button>",
+      "css": ".ds-btn-stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 84px; padding: 0 10px; border: 1px solid var(--diff, #ec7a66); border-radius: 4px; background: transparent; color: var(--diff, #ec7a66); font: 600 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 120ms, border-color 120ms; } .ds-btn-stop:hover { background: var(--diff-wash, rgba(236, 122, 102, 0.16)); } .ds-btn-stop:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-icon { width: 14px; height: 14px; flex: none; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Low-emphasis inline action such as adding a column pair or dismissing.",
+      "html": "<button class=\"ds-btn-quiet\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M8 3.5v9M3.5 8h9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg>Add column pair</button>",
+      "css": ".ds-btn-quiet { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted, #a3aec2); font: 500 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 120ms, border-color 120ms; } .ds-btn-quiet:hover { background: var(--hover, #252d3c); color: var(--text, #e6eaf2); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-icon { width: 14px; height: 14px; flex: none; }"
+    },
+    {
+      "name": "Path Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled monospace path input with its side badge and hint.",
+      "html": "<div class=\"ds-source\"><span class=\"ds-badge ds-badge-a\" aria-hidden=\"true\">A</span><div class=\"ds-source-main\"><label class=\"ds-label\" for=\"ds-path\">File A</label><input id=\"ds-path\" class=\"ds-input\" type=\"text\" placeholder=\"C:\\data\\catalog.csv\"><p class=\"ds-meta\">CSV, TSV, JSONL or Excel</p></div></div>",
+      "css": ".ds-source { display: flex; gap: 10px; min-width: 280px; font: 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; } .ds-source-main { flex: 1; min-width: 0; } .ds-badge { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-top: 22px; border-radius: 3px; color: #0e121a; font-size: 11px; font-weight: 700; line-height: 1; } .ds-badge-a { background: var(--a, #c98f2e); } .ds-label { display: block; margin-bottom: 4px; color: var(--muted, #a3aec2); font-size: 12px; font-weight: 500; } .ds-input { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong, #3d4860); border-radius: 4px; background: var(--bg, #0e121a); color: var(--text, #e6eaf2); font: 12px 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace; } .ds-input::placeholder { color: var(--faint, #8591a8); } .ds-input:hover { border-color: var(--faint, #8591a8); } .ds-input:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-meta { margin: 4px 0 0; color: var(--faint, #8591a8); font-size: 12px; }"
+    },
+    {
+      "name": "Side Badges",
+      "kind": "chip",
+      "refersTo": "side-badge",
+      "description": "Entity marks for file A, file B and the output; they precede anything belonging to that entity.",
+      "html": "<span class=\"ds-badges\"><span class=\"ds-side ds-side-a\">A</span><span class=\"ds-side ds-side-b\">B</span><span class=\"ds-side ds-side-out\"><svg viewBox=\"0 0 16 16\" width=\"12\" height=\"12\" aria-hidden=\"true\"><path d=\"M3 8h9m0 0L8.5 4.5M12 8l-3.5 3.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span></span>",
+      "css": ".ds-badges { display: inline-flex; gap: 8px; } .ds-side { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; color: #0e121a; font: 700 11px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; } .ds-side-a { background: var(--a, #c98f2e); } .ds-side-b { background: var(--b, #4f97d8); } .ds-side-out { background: var(--out, #3fae7b); }"
+    },
+    {
+      "name": "Stat Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A titled panel holding one live figure, its unit and a sub-line.",
+      "html": "<div class=\"ds-stat\"><h2 class=\"ds-stat-title\">Throughput</h2><p class=\"ds-stat-value\"><span>412,880</span><span class=\"ds-unit\">rows/s</span></p><p class=\"ds-stat-sub\">Rows read per second</p></div>",
+      "css": ".ds-stat { min-width: 200px; padding: 10px 12px 12px; background: var(--panel, #171c26); border: 1px solid var(--line, #2a3242); border-radius: 4px; color: var(--text, #e6eaf2); font: 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-stat-title { margin: 0; color: var(--muted, #a3aec2); font-size: 13px; font-weight: 500; } .ds-stat-value { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; font-size: 30px; font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; white-space: nowrap; } .ds-unit { color: var(--muted, #a3aec2); font-size: 13px; font-weight: 400; letter-spacing: 0; } .ds-stat-sub { margin: 6px 0 0; color: var(--faint, #8591a8); font-size: 12px; }"
+    },
+    {
+      "name": "Join Flow Lane",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Signature component: a numbered lane whose track fills in the entity colour as bytes are consumed.",
+      "html": "<div class=\"ds-flow\"><div class=\"ds-lane\"><span class=\"ds-lane-step\">1</span><div class=\"ds-lane-name\"><span class=\"ds-lane-badge ds-lane-b\">B</span><span>Index file B</span></div><div class=\"ds-track\"><div class=\"ds-fill ds-fill-b\" style=\"width:100%\"></div></div><span class=\"ds-lane-value\">1,000,000 rows</span></div><div class=\"ds-lane\"><span class=\"ds-lane-step\">2</span><div class=\"ds-lane-name\"><span class=\"ds-lane-badge ds-lane-a\">A</span><span>Stream file A</span></div><div class=\"ds-track\"><div class=\"ds-fill ds-fill-a\" style=\"width:62%\"></div></div><span class=\"ds-lane-value ds-lane-active\">62%</span></div></div>",
+      "css": ".ds-flow { display: grid; gap: 10px; min-width: 460px; padding: 12px; background: var(--panel, #171c26); border: 1px solid var(--line, #2a3242); border-radius: 4px; color: var(--text, #e6eaf2); font: 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-lane { display: grid; grid-template-columns: 16px 150px minmax(80px, 1fr) minmax(110px, auto); align-items: center; gap: 10px; } .ds-lane-step { color: var(--faint, #8591a8); font-size: 12px; text-align: center; } .ds-lane-name { display: flex; align-items: center; gap: 8px; } .ds-lane-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; color: #0e121a; font-size: 11px; font-weight: 700; line-height: 1; } .ds-lane-a { background: var(--a, #c98f2e); } .ds-lane-b { background: var(--b, #4f97d8); } .ds-track { height: 12px; background: var(--bg, #0e121a); border-radius: 3px; overflow: hidden; } .ds-fill { height: 100%; border-radius: 0 3px 3px 0; transition: width 220ms linear; } .ds-fill-a { background: var(--a, #c98f2e); } .ds-fill-b { background: var(--b, #4f97d8); } .ds-lane-value { color: var(--muted, #a3aec2); text-align: right; white-space: nowrap; } .ds-lane-active { color: var(--text, #e6eaf2); }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Text tabs in a panel head; the selected one takes a 2px underline in the text colour.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\" aria-selected=\"true\" type=\"button\">Result</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\" type=\"button\"><span class=\"ds-tab-badge ds-tab-a\">A</span>File A</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\" type=\"button\"><span class=\"ds-tab-badge ds-tab-b\">B</span>File B</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 2px; padding: 4px 12px; background: var(--panel, #171c26); } .ds-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted, #a3aec2); font: 500 13px/19px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .ds-tab:hover { color: var(--text, #e6eaf2); } .ds-tab[aria-selected=\"true\"] { color: var(--text, #e6eaf2); border-bottom-color: var(--text, #e6eaf2); } .ds-tab:focus-visible { outline: 2px solid var(--focus, #9cc4ff); outline-offset: 1px; } .ds-tab-badge { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; color: #0e121a; font-size: 10px; font-weight: 700; line-height: 1; } .ds-tab-a { background: var(--a, #c98f2e); } .ds-tab-b { background: var(--b, #4f97d8); }"
+    },
+    {
+      "name": "Data Grid",
+      "kind": "custom",
+      "refersTo": "grid-cell-differs",
+      "description": "Result table: sticky raised header, monospace cells, coral wash on cells that differ.",
+      "html": "<table class=\"ds-grid\"><thead><tr><th>ean</th><th>price (A)</th><th>price (B)</th></tr></thead><tbody><tr><td>5201234567890</td><td class=\"ds-differs\">10.50</td><td class=\"ds-differs\">11.20</td></tr><tr><td>5201234567906</td><td>4.99</td><td class=\"ds-null\">null</td></tr></tbody></table>",
+      "css": ".ds-grid { border-collapse: separate; border-spacing: 0; background: var(--panel, #171c26); color: var(--text, #e6eaf2); font: 12px/17px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-grid th, .ds-grid td { padding: 5px 12px; border-bottom: 1px solid var(--line, #2a3242); text-align: left; white-space: nowrap; } .ds-grid th { background: var(--raised, #1e2532); color: var(--muted, #a3aec2); font-weight: 500; } .ds-grid td { font-family: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace; } .ds-grid tbody tr:hover td { background: var(--raised, #1e2532); } .ds-grid td.ds-differs { background: var(--diff-wash, rgba(236, 122, 102, 0.16)); color: #ffc9bf; } .ds-grid tbody tr:hover td.ds-differs { background: rgba(236, 122, 102, 0.26); } .ds-grid td.ds-null { color: var(--faint, #8591a8); font-style: italic; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Instrument Panel for One Join",
+    "overview": "File Compare observes a single join the way a monitoring tool observes a service. The screen is a dark ink-blue ground carrying slightly lighter titled panels, each separated from the ground by a hairline border and an 8px gutter. A fixed query editor sits on the left; stat panels, the join flow, two time series and the result table fill the right. Nothing on the screen is decorative: every panel holds a control, a live figure or data.\n\nColour belongs to the data. Four entities each own one hue everywhere they appear, whether as a badge, a progress bar, a chart line or a legend key. Chrome stays in ten blue-grey neutrals, and the one emphatic control, Run, is the lightest surface on the screen instead of a coloured one. Type is the operating system's own UI face at a compact 13px with tabular numerals, so figures hold their columns while they change.\n\nDensity is compact but measured: 30px controls, 36px panel heads, 12px panel insets. Motion exists only to report change; an idle screen is still.",
+    "keyCharacteristics": [
+      "Dark ink-blue ground, titled panels one tonal step lighter, hairline borders, no shadows on resting surfaces.",
+      "Colour follows the entity: amber is file A, sky blue is file B, green is output, violet is memory.",
+      "Coral appears only for differences, errors and the Stop state.",
+      "System UI type with tabular numerals; monospace only for paths, SQL and cell data.",
+      "Small radii (4px surfaces, 3px marks), 8px gutters, 30px controls.",
+      "Motion reports data; nothing animates when idle."
+    ],
+    "rules": [
+      { "name": "The Entity Colour Rule", "body": "A hue names an entity, not a component. Amber is file A, sky blue is file B, green is output, violet is memory, wherever they appear. A new chart, bar or badge takes the colour of the thing it measures; it never gets a fresh hue for variety.", "section": "colors" },
+      { "name": "The Coral Reserve Rule", "body": "Coral means something differs, something failed, or pressing this will stop the run. It is never used for emphasis, branding or a fifth data series.", "section": "colors" },
+      { "name": "The Light Primary Rule", "body": "The primary action is filled with the text colour and inked with the ground colour. Data hues never fill a button.", "section": "colors" },
+      { "name": "The Tabular Figures Rule", "body": "Tabular numerals are on everywhere. A figure that updates must never change the width of its neighbours.", "section": "typography" },
+      { "name": "The Mono Is Data Rule", "body": "Monospace marks text that comes from the user's files or will be executed: paths, SQL, cell values, measured numbers in tables. Interface copy is never monospace.", "section": "typography" },
+      { "name": "The Flat Panel Rule", "body": "Panels, buttons and inputs carry no shadow in any state. A shadow means \"this is floating over the dashboard\" and belongs to transient overlays.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do colour a mark by the entity it measures: amber for file A, sky blue for file B, green for output, violet for memory.",
+      "Do put a side badge in front of anything that belongs to file A, file B or the output.",
+      "Do keep every new block inside a titled panel on the 8px gutter, with a 1px line border and 4px radius.",
+      "Do use the ground colour for wells inside panels: inputs, code, tracks.",
+      "Do keep tabular numerals on, and set paths, SQL and cell data in the monospace stack at 12px.",
+      "Do build hierarchy with weight (400, 500, 600) and the text, muted, faint ladder before reaching for size.",
+      "Do keep the 2px focus-blue outline on every focusable element.",
+      "Do honour reduced motion: all transitions are switched off under that preference."
+    ],
+    "donts": [
+      "Don't introduce a hue that does not name an entity, and don't reuse an entity's hue for something else.",
+      "Don't use coral for emphasis; it means difference, error or stop.",
+      "Don't fill a button with a data hue; the primary action is the light one.",
+      "Don't put shadows on panels, buttons or inputs; only a floating overlay casts one.",
+      "Don't set interface copy in monospace.",
+      "Don't animate anything while no run is in progress."
+    ]
+  }
+}

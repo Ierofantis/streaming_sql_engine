@@ -67,6 +67,33 @@ for row in engine.query(query):
 
 ---
 
+## File Compare app
+
+A local web app on top of the engine: compare two large CSV, TSV, JSONL or Excel files and watch the join run live. Nothing is uploaded; it runs on your machine and opens in your browser.
+
+```bash
+pip install "streaming-sql-engine[app]"
+sse-compare                      # or: python -m streaming_sql_engine.app
+```
+
+From a source checkout: `python run_app.py`.
+
+1. Pick file A and file B (or generate synthetic demo files).
+2. Confirm the key columns; the app suggests them from column names and sample values.
+3. Choose what to show: rows in both files, rows only in A, rows only in B, or matched rows whose values differ.
+4. Press Run. Rows, throughput and memory update live, the generated SQL is shown, and the result downloads as CSV.
+
+The "File index in Rust" strategy (files in any order) and the "Merge in Rust" strategies (files already sorted by the key) use an optional native extension that runs on all cores. It reads CSV and TSV. Build it once from a checkout (needs the Rust toolchain):
+
+```bash
+pip install maturin
+cd native && maturin develop --release
+```
+
+Each run happens in its own process, so the memory figure is the cost of that run alone. Run the same comparison with the "In-memory hash" strategy to see the difference against the default file index join.
+
+---
+
 ## The Problem: Data Lives Everywhere
 
 Modern applications don't store all their data in one place. You might have:
@@ -454,7 +481,7 @@ query = """
 
 ### 4. MMAP Join (For Large Files)
 
-Memory-mapped joins for files larger than RAM:
+Memory-mapped joins for files larger than RAM. The `filename` can be a JSONL, CSV or TSV file; join keys are compared as text.
 
 ```python
 engine = Engine(use_polars=False)  # MMAP requires use_polars=False

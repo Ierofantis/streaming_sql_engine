@@ -40,7 +40,8 @@ class Engine:
         table_name,
         source_fn,
         ordered_by=None,
-        filename=None
+        filename=None,
+        on_index_progress=None
     ):
         """
         Register a table source.
@@ -52,8 +53,11 @@ class Engine:
                       optimizations (filter pushdown and column pruning) will be applied automatically.
             ordered_by: Optional column name if the source is sorted by this column
                        (enables merge joins)
-            filename: Optional filename if source is file-based (enables mmap-based joins
-                     for 90-99% memory reduction)
+            filename: Optional path to the CSV, TSV or JSONL file behind the source.
+                     Enables the file-index join: only key hashes and byte offsets
+                     are held in memory and rows are read from disk on demand.
+            on_index_progress: Optional callback(rows_indexed, bytes_done, bytes_total)
+                     called while the file index is built
         
         Example:
             # Simple source (no optimizations)
@@ -76,7 +80,8 @@ class Engine:
         self._sources[table_name] = source_fn
         self._source_metadata[table_name] = {
             "ordered_by": ordered_by,
-            "filename": filename  # Enable mmap-based joins
+            "filename": filename,  # Enable file-index joins
+            "on_index_progress": on_index_progress
         }
     
     def query(self, sql):
@@ -114,7 +119,7 @@ class Engine:
             print(f"✓ Logical plan built:")
             print(f"  - Root table: {logical_plan.root_table} (alias: {logical_plan.root_alias})")
             print(f"  - Joins: {len(logical_plan.joins)}")
-            for i, join in enumerate[Any](logical_plan.joins, 1):
+            for i, join in enumerate(logical_plan.joins, 1):
                 print(f"    {i}. {join.join_type} JOIN {join.table} ON {join.left_key} = {join.right_key}")
             print(f"  - WHERE clause: {'Yes' if logical_plan.where_expr else 'No'}")
             print(f"  - Projections: {len(logical_plan.projections)}")

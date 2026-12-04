@@ -1,6 +1,7 @@
 include README.md
 include requirements.txt
 recursive-include streaming_sql_engine *.py
+recursive-include app/static *
 recursive-exclude test *
 recursive-exclude test_data *
 recursive-exclude build *

@@ -92,18 +92,28 @@ def evaluate_expression(expr, row):
     expr_type = type(expr)
     
     if expr_type is _COLUMN_TYPE:
-        # Column reference
-        col_name = f"{expr.table}.{expr.name}" if expr.table else expr.name
+        # Column reference. The row keys are resolved once per expression node
+        # and kept on it, because reading name/table from sqlglot is slow.
+        keys = expr.meta.get("row_keys")
+        if keys is None:
+            name = expr.name
+            keys = (f"{expr.table}.{name}" if expr.table else name, name)
+            expr.meta["row_keys"] = keys
+        col_name, name = keys
         if col_name in row:
             return row[col_name]
         # Try without table prefix
-        if expr.name in row:
-            return row[expr.name]
+        if name in row:
+            return row[name]
         raise KeyError(f"Column {col_name} not found in row")
     
     elif expr_type is _LITERAL_TYPE:
         # Literal value
         value = expr.this
+        # A quoted literal ('25') stays text; comparisons coerce it when the
+        # other side is numeric.
+        if expr.is_string:
+            return value
         # sqlglot stores numeric literals as strings, so convert them back to numbers
         if isinstance(value, str):
             # Try to convert string to number if it looks like a number
@@ -122,12 +132,14 @@ def evaluate_expression(expr, row):
         # Equality: left = right
         left = evaluate_expression(expr.this, row)
         right = evaluate_expression(expr.expression, row)
+        left, right = _coerce_comparable_types(left, right)
         return left == right
     
     elif expr_type is _NEQ_TYPE:
         # Inequality: left != right
         left = evaluate_expression(expr.this, row)
         right = evaluate_expression(expr.expression, row)
+        left, right = _coerce_comparable_types(left, right)
         return left != right
     
     elif expr_type is _LT_TYPE:
@@ -181,7 +193,11 @@ def evaluate_expression(expr, row):
     
     elif expr_type is _IS_TYPE:
         # IS NULL / IS NOT NULL
-        value = evaluate_expression(expr.this, row)
+        try:
+            value = evaluate_expression(expr.this, row)
+        except KeyError:
+            # Column absent from the row: the unmatched side of a LEFT JOIN
+            value = None
         if expr.expression is None:
             # IS NULL
             return value is None

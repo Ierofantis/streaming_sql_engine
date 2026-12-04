@@ -38,6 +38,12 @@ db = [
     "DBUtils>=3.0.0",
     "pymongo>=4.0.0",
 ]
+app = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+    "psutil>=5.9.0",
+    "openpyxl>=3.1.0",
+]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
@@ -51,6 +57,9 @@ all = [
     "pymongo>=4.0.0",
 ]
 
+[project.scripts]
+sse-compare = "streaming_sql_engine.app.__main__:main"
+
 [project.urls]
 Homepage = "https://github.com/Ierofantis/streaming_sql_engine/"
 Repository = "https://github.com/Ierofantis/streaming_sql_engine/"
@@ -59,9 +68,10 @@ Documentation = "https://github.com/Ierofantis/streaming_sql_engine/blob/master/
 Scientific-Paper = "https://github.com/Ierofantis/streaming_sql_engine/blob/master/Streaming_SQL_Engine_Paper.pdf"
 
 [tool.setuptools]
-packages = ["streaming_sql_engine", "streaming_sql_engine.core", "streaming_sql_engine.operators", "streaming_sql_engine.polars_utils", "streaming_sql_engine.storage"]
+packages = ["streaming_sql_engine", "streaming_sql_engine.core", "streaming_sql_engine.operators", "streaming_sql_engine.polars_utils", "streaming_sql_engine.storage", "streaming_sql_engine.app"]
 package-dir = {"streaming_sql_engine" = "."}
 
 [tool.setuptools.package-data]
 "*" = ["*.md", "*.txt"]
+"streaming_sql_engine.app" = ["static/*"]
 

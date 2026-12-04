@@ -150,8 +150,16 @@ def execute_plan(
         join_where_sql = None
         table_where_expr = None
         
-        # Extract WHERE clauses that reference this joined table
-        if remaining_where_expr:
+        # Extract WHERE clauses that reference this joined table.
+        # They may only leave the post-join filter when the source will really
+        # apply them (it implements the protocol) and the join is INNER: under a
+        # LEFT JOIN a right-table predicate such as "b.id IS NULL" must see the
+        # joined row, so it stays in the WHERE filter.
+        can_push_to_right = (
+            source_supports_optimizations(right_source_fn)
+            and join_info.join_type == "INNER"
+        )
+        if remaining_where_expr and can_push_to_right:
             from .optimizer import extract_table_where_clauses, expression_to_sql_string, remove_expression_from_where
             if debug:
                 print(f"  [DEBUG] remaining_where_expr is not None: {remaining_where_expr}")
@@ -469,7 +477,8 @@ def _build_join_iterator(
                     join_info.alias,
                     right_table_filename=right_table_filename,
                     required_columns=required_columns,
-                    debug=debug
+                    debug=debug,
+                    index_progress=right_metadata.get("on_index_progress")
                 )
             except Exception as e:
                 if debug:

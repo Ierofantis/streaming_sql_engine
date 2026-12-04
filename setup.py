@@ -27,9 +27,11 @@ setup(
     long_description_content_type="text/markdown",
     url="https://github.com/Ierofantis/streaming_sql_engine/",
     # Package structure: files are in root directory
-    packages=["streaming_sql_engine", "streaming_sql_engine.core", "streaming_sql_engine.operators", "streaming_sql_engine.polars_utils", "streaming_sql_engine.storage"],
+    packages=["streaming_sql_engine", "streaming_sql_engine.core", "streaming_sql_engine.operators", "streaming_sql_engine.polars_utils", "streaming_sql_engine.storage", "streaming_sql_engine.app"],
     package_dir={"streaming_sql_engine": "."},
     include_package_data=True,
+    package_data={"streaming_sql_engine.app": ["static/*"]},
+    entry_points={"console_scripts": ["sse-compare=streaming_sql_engine.app.__main__:main"]},
     exclude_package_data={
         "": ["setup.py", "*.pyc", "__pycache__", "build/*", "dist/*", "*.egg-info/*"],
         "streaming_sql_engine": ["setup.py", "test/*", "test_data/*", "build/*", "dist/*"]
@@ -54,6 +56,12 @@ setup(
             "pymysql>=1.0.0",
             "DBUtils>=3.0.0",
             "pymongo>=4.0.0",
+        ],
+        "app": [
+            "fastapi>=0.100.0",
+            "uvicorn>=0.23.0",
+            "psutil>=5.9.0",
+            "openpyxl>=3.1.0",
         ],
         "dev": [
             "pytest>=7.0.0",
