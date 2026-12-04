@@ -69,7 +69,7 @@ for row in engine.query(query):
 
 ## File Compare app
 
-A local web app on top of the engine: compare two large CSV, TSV, JSONL or Excel files and watch the join run live. Nothing is uploaded; it runs on your machine and opens in your browser.
+A local web app on top of the engine: compare two or more large CSV, TSV, JSONL or Excel files by a key and watch the join run live. Nothing is uploaded; it runs on your machine and opens in your browser.
 
 ```bash
 pip install "streaming-sql-engine[app]"
@@ -84,10 +84,24 @@ While a comparison runs, the counters, charts and result rows update live:
 
 ![File Compare during a run](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-running.png)
 
-1. Pick file A and file B (or generate synthetic demo files).
+1. Pick file A and file B (or generate synthetic demo files). "Add another file" adds file C, D and so on, up to twelve.
 2. Confirm the key columns; the app suggests them from column names and sample values.
-3. Choose what to show: rows in both files, rows only in A, rows only in B, or matched rows whose values differ.
+3. Choose what to show: rows in all files, rows only in one of them, or matched rows whose values differ.
 4. Press Run. Rows, throughput and memory update live, the generated SQL is shown, and the result downloads as CSV.
+
+### More than two files
+
+Every other file is matched against file A on its own key column.
+
+- **Rows in all files:** the key is present in every file. The result has the columns of all of them.
+- **Rows only in C** (or any other file): rows of that file whose key is in none of the others.
+- **Matched rows whose values differ:** rows present in every file where a column of A differs from the column you paired it with in another file. Each pair names its file.
+
+The comparison runs as one join per extra file: A with B, the result with C, and so on. The page shows which step is running. Every join strategy works this way except the DuckDB comparison, which is set up for two files.
+
+![Four files compared: values that differ across a catalog, a supplier feed, a warehouse file and a marketplace file](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-four-files.png)
+
+### Join strategies
 
 The "File index in Rust" strategy (files in any order) and the "Merge in Rust" strategies (files already sorted by the key) use an optional native extension that runs on all cores. It reads CSV and TSV. Build it once from a checkout (needs the Rust toolchain):
 

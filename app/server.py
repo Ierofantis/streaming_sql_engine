@@ -18,10 +18,11 @@ from pydantic import BaseModel
 from .demo import generate_demo
 from .jobs import JobManager
 from .sources import inspect_file, suggest_mapping
-from .worker import build_query
+from .worker import LETTERS, build_query, plan_chain
 
 STATIC = Path(__file__).parent / "static"
-MODES = {"matches", "only_a", "only_b", "differ"}
+MODES = {"matches", "only", "only_a", "only_b", "differ"}
+MAX_FILES = 12
 STRATEGIES = {"index", "index_rust", "memory", "merge", "merge_rust", "merge_rust_1", "duckdb"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
@@ -79,14 +80,17 @@ class SideBody(BaseModel):
 
 
 class PairBody(BaseModel):
-    a: str
-    b: str
+    a: str            # column of file A
+    b: str            # column of the other file
+    file: int = 1     # which other file: 1 is B, 2 is C, ...
 
 
 class JobBody(BaseModel):
-    a: SideBody
-    b: SideBody
-    mode: str
+    files: List[SideBody] = []      # two or more files; the first is file A
+    a: Optional[SideBody] = None    # the two-file form, kept for older callers
+    b: Optional[SideBody] = None
+    mode: str                       # matches, only (with target), differ
+    target: int = 0                 # for "only": the file whose unmatched rows are shown
     strategy: str = "index"
     pairs: List[PairBody] = []
 
@@ -147,29 +151,67 @@ def _spec(body: JobBody) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Unknown comparison: {body.mode}")
     if body.strategy not in STRATEGIES:
         raise HTTPException(status_code=400, detail=f"Unknown join strategy: {body.strategy}")
+    sides = body.files or [side for side in (body.a, body.b) if side]
+    if len(sides) < 2:
+        raise HTTPException(status_code=400, detail="Choose at least two files to compare.")
+    if len(sides) > MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Compare at most {MAX_FILES} files at a time.")
 
-    spec: Dict[str, Any] = {"mode": body.mode, "strategy": body.strategy, "pairs": []}
-    for side, value in (("a", body.a), ("b", body.b)):
+    mode, target = body.mode, body.target
+    if mode in ("only_a", "only_b"):
+        mode, target = "only", 0 if mode == "only_a" else 1
+    if mode == "only" and not 0 <= target < len(sides):
+        raise HTTPException(status_code=400, detail="Choose which file's unmatched rows to show.")
+
+    files = []
+    for position, value in enumerate(sides):
         info = _files.get(value.path) or _info(value.path)
         if value.key not in info["columns"]:
-            raise HTTPException(status_code=400, detail=f"File {side.upper()} has no column named '{value.key}'.")
-        spec[side] = {"path": info["path"], "data_path": info["data_path"],
-                      "key": value.key, "columns": info["columns"]}
+            raise HTTPException(status_code=400,
+                                detail=f"File {LETTERS[position]} has no column named '{value.key}'.")
+        files.append({"path": info["path"], "data_path": info["data_path"],
+                      "key": value.key, "columns": info["columns"]})
 
-    if body.mode == "differ":
+    pairs = []
+    if mode == "differ":
         if not body.pairs:
             raise HTTPException(status_code=400, detail="Add at least one pair of columns to compare.")
         for pair in body.pairs:
-            if pair.a not in spec["a"]["columns"] or pair.b not in spec["b"]["columns"]:
+            if not 1 <= pair.file < len(files):
+                raise HTTPException(status_code=400, detail="A column pair names a file that is not in the comparison.")
+            if pair.a not in files[0]["columns"] or pair.b not in files[pair.file]["columns"]:
                 raise HTTPException(status_code=400, detail=f"Unknown column in pair {pair.a} / {pair.b}.")
-            spec["pairs"].append({"a": pair.a, "b": pair.b})
-    return spec
+            pairs.append({"a": pair.a, "file": pair.file, "b": pair.b})
+
+    if mode == "matches":
+        label = "Rows in both files" if len(files) == 2 else f"Rows in all {len(files)} files"
+    elif mode == "only":
+        label = f"Rows only in {LETTERS[target]}"
+    else:
+        label = "Values that differ"
+
+    if len(files) == 2:
+        return {
+            "mode": {0: "only_a", 1: "only_b"}[target] if mode == "only" else mode,
+            "mode_label": label, "strategy": body.strategy,
+            "a": files[0], "b": files[1],
+            "pairs": [{"a": p["a"], "b": p["b"]} for p in pairs],
+        }
+    if body.strategy == "duckdb":
+        raise HTTPException(status_code=400,
+                            detail="The DuckDB comparison is set up for two files. Choose another join strategy.")
+    return {"mode": mode, "mode_label": label, "target": target, "strategy": body.strategy,
+            "files": files, "pairs": pairs}
 
 
 @app.post("/api/sql")
 def api_sql(body: JobBody):
     """The SQL a run with these settings will execute."""
-    return build_query(_spec(body))
+    spec = _spec(body)
+    if "files" in spec:
+        plan = plan_chain(spec)
+        return {"sql": plan["sql"], "columns": plan["columns"]}
+    return build_query(spec)
 
 
 @app.post("/api/jobs")

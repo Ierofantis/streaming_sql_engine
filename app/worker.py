@@ -40,7 +40,9 @@ def build_query(spec: Dict[str, Any]) -> Dict[str, Any]:
     ka, kb = quote_ident(a["key"]), quote_ident(b["key"])
 
     selected: List[tuple] = []  # (side, column)
-    if mode == "matches":
+    if "select" in spec:
+        pass  # a step of a comparison of several files names its columns itself
+    elif mode == "matches":
         selected += [("a", c) for c in a["columns"]]
         selected += [("b", c) for c in b["columns"] if c != b["key"]]
     elif mode == "only_a":
@@ -62,6 +64,8 @@ def build_query(spec: Dict[str, Any]) -> Dict[str, Any]:
             continue
         seen.add((side, column))
         columns.append({"side": side.upper(), "name": column, "alias": f"{side.upper()}.{column}"})
+    if "select" in spec:
+        columns = [dict(c) for c in spec["select"]]
 
     select_sql = ",\n       ".join(
         f"{c['side'].lower()}.{quote_ident(c['name'])} AS {quote_ident(c['alias'])}" for c in columns
@@ -389,12 +393,205 @@ def _run_duckdb(spec, query, aliases, pair_slots, counters, state, tick, emit, m
     })
 
 
-def run(spec: Dict[str, Any], out) -> None:
-    from ..engine import Engine
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+
+def plan_chain(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Plan a comparison of more than two files as one two-file join per extra file.
+
+    The first file in the order is joined with the second, the result with the
+    third, and so on. Every step keeps only the columns the final result needs.
+    Returns the SQL of the whole comparison (for display), the final columns and
+    the steps.
+    """
+    files, mode = spec["files"], spec["mode"]
+    count = len(files)
+    letter = [LETTERS[i] for i in range(count)]
+    alias = lambda i, column: f"{letter[i]}.{column}"  # noqa: E731
+
+    if mode == "only":
+        base = spec.get("target", 0)
+    elif mode in ("matches", "differ"):
+        base = 0
+    else:
+        raise ValueError(f"Unknown comparison: {mode}")
+    order = [base] + [i for i in range(count) if i != base]
+
+    # Columns each file contributes, in the order they are first needed.
+    wanted: Dict[int, List[str]] = {i: [] for i in range(count)}
+    final: List[tuple] = []  # (file, column)
+
+    def want(i: int, column: str, shown: bool = True) -> None:
+        if column not in wanted[i]:
+            wanted[i].append(column)
+        if shown and (i, column) not in final:
+            final.append((i, column))
+
+    if mode == "matches":
+        for i in order:
+            for column in files[i]["columns"]:
+                if i == base or column != files[i]["key"]:
+                    want(i, column)
+    elif mode == "only":
+        for column in files[base]["columns"]:
+            want(base, column)
+    else:
+        want(base, files[base]["key"])
+        for pair in spec["pairs"]:
+            want(0, pair["a"])
+            want(pair["file"], pair["b"])
+    want(base, files[base]["key"], shown=False)  # every step joins on it
+
+    columns = [{"side": letter[i], "name": c, "alias": alias(i, c)} for i, c in final]
+    aliases = [c["alias"] for c in columns]
+    pair_slots = []
+    if mode == "differ":
+        for pair in spec["pairs"]:
+            pair_slots.append((aliases.index(alias(0, pair["a"])), aliases.index(alias(pair["file"], pair["b"]))))
+
+    steps = []
+    carried = [(base, c) for c in wanted[base]]
+    for position, i in enumerate(order[1:], 1):
+        last = position == count - 1
+        first = position == 1
+        left = [{"side": "A", "name": c if first else alias(f, c), "alias": alias(f, c)} for f, c in carried]
+        right = [{"side": "B", "name": c, "alias": alias(i, c)} for c in wanted[i]] if mode != "only" else []
+        select = left + right
+        if last:
+            by_alias = {c["alias"]: c for c in select}
+            select = [by_alias[a] for a in aliases]
+        steps.append({
+            "file": i,
+            "mode": "only_a" if mode == "only" else ("differ" if mode == "differ" and last else "matches"),
+            "left_key": files[base]["key"] if first else alias(base, files[base]["key"]),
+            "left_columns": files[base]["columns"] if first else [alias(f, c) for f, c in carried],
+            "select": select,
+            "pair_slots": pair_slots if last else [],
+        })
+        if mode != "only":
+            carried += [(i, c) for c in wanted[i]]
+
+    q = quote_ident
+    table = [letter[i].lower() for i in range(count)]
+    select_sql = ",\n       ".join(f"{c['side'].lower()}.{q(c['name'])} AS {q(c['alias'])}" for c in columns)
+    key = lambda i: f"{table[i]}.{q(files[i]['key'])}"  # noqa: E731
+    lines = [f"SELECT {select_sql}", f"FROM {table[base]}"]
+    for i in order[1:]:
+        lines.append(f"{'LEFT JOIN' if mode == 'only' else 'JOIN'} {table[i]} ON {key(base)} = {key(i)}")
+    if mode == "only":
+        lines.append("WHERE " + "\n  AND ".join(f"{key(i)} IS NULL" for i in order[1:]))
+    sql = "\n".join(lines)
+    if mode == "differ":
+        sql += "\n-- then keep the rows where a compared pair of columns differs"
+    sql += f"\n-- run as {count - 1} joins, one file at a time"
+    return {"sql": sql, "columns": columns, "steps": steps, "order": order, "base": base}
+
+
+def _run_chain(spec: Dict[str, Any], emit) -> None:
+    """Compare more than two files: join them one at a time, each step feeding the next."""
+    files = spec["files"]
+    plan = plan_chain(spec)
+    steps = plan["steps"]
+    base = plan["base"]
+    base_letter = LETTERS[base]
+    total = {"elapsed": 0.0, "rows": 0, "peak": 0, "join_started": None}
+    left_path = files[base]["data_path"]
+    temporary: List[str] = []
+
+    try:
+        for number, step in enumerate(steps, 1):
+            last = number == len(steps)
+            right = files[step["file"]]
+            right_letter = LETTERS[step["file"]]
+            # Intermediate files keep a .csv name: on Windows an unknown extension
+            # made closing the file take about a second.
+            stem, extension = os.path.splitext(spec["output"])
+            output = spec["output"] if last else f"{stem}.step{number}{extension or '.csv'}"
+            if not last:
+                temporary.append(output)
+            offset = total["elapsed"]
+            step_rows = {"n": 0}
+
+            def forward(message: Dict[str, Any], number=number, last=last, right_letter=right_letter,
+                        offset=offset, step_rows=step_rows) -> None:
+                kind = message["type"]
+                if kind == "start":
+                    head = {
+                        "step": number, "steps": len(steps),
+                        "probe": base_letter, "build": right_letter,
+                        "probe_name": f"file {base_letter}" if number == 1 else "the result so far",
+                        "strategy": message["strategy"], "strategy_label": message["strategy_label"],
+                    }
+                    if number == 1:
+                        emit(dict(message, **head, sql=plan["sql"], columns=plan["columns"],
+                                  mode=spec["mode"], mode_label=spec.get("mode_label", "")))
+                    else:
+                        emit(dict(head, type="step", elapsed=round(offset, 3)))
+                elif kind == "tick":
+                    total["peak"] = max(total["peak"], message["peak"])
+                    step_rows["n"] = message["probe_rows"] + message["build_rows"]
+                    message = dict(message, elapsed=round(message["elapsed"] + offset, 3),
+                                   peak=total["peak"], step=number)
+                    if not last:
+                        message["rows"] = []
+                        if message["phase"] == "done":
+                            message["phase"] = "joining"
+                    emit(message)
+                elif kind == "done":
+                    if total["join_started"] is None:
+                        total["join_started"] = message.get("join_started", 0)
+                    total["elapsed"] = offset + message["elapsed"]
+                    total["rows"] += message["probe_rows"] + message["build_rows"]
+                    total["peak"] = max(total["peak"], message["peak"])
+                    if last:
+                        emit(dict(message, elapsed=round(total["elapsed"], 3), peak=total["peak"],
+                                  join_started=total["join_started"],
+                                  probe_rows=total["rows"], build_rows=0))
+                else:
+                    emit(message)
+
+            _run_pair({
+                "mode": step["mode"],
+                "strategy": spec["strategy"],
+                "output": output,
+                "pairs": [],
+                "select": step["select"],
+                "pair_slots": step["pair_slots"],
+                "a": {"path": left_path, "data_path": left_path, "key": step["left_key"],
+                      "columns": step["left_columns"]},
+                "b": right,
+            }, forward)
+            if number > 1:  # the intermediate file this step read is no longer needed
+                try:
+                    os.remove(left_path)
+                    temporary.remove(left_path)
+                except (OSError, ValueError):
+                    pass
+            left_path = output
+    finally:
+        for path in temporary:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
+def run(spec: Dict[str, Any], out) -> None:
     def emit(message: Dict[str, Any]) -> None:
         out.write(json.dumps(message, ensure_ascii=False) + "\n")
         out.flush()
+
+    if len(spec.get("files", [])) > 2:
+        if spec["strategy"] == "duckdb":
+            raise ValueError("The DuckDB comparison is set up for two files. Choose another join strategy.")
+        _run_chain(spec, emit)
+    else:
+        _run_pair(spec, emit)
+
+
+def _run_pair(spec: Dict[str, Any], emit) -> None:
+    from ..engine import Engine
 
     process = psutil.Process()
     mode, strategy = spec["mode"], spec["strategy"]
@@ -489,7 +686,9 @@ def run(spec: Dict[str, Any], out) -> None:
     query = build_query(spec)
     aliases = [c["alias"] for c in query["columns"]]
     pair_slots = []
-    if mode == "differ":
+    if "pair_slots" in spec:
+        pair_slots = [tuple(slots) for slots in spec["pair_slots"]]
+    elif mode == "differ":
         for pair in spec["pairs"]:
             pair_slots.append((aliases.index(f"A.{pair['a']}"), aliases.index(f"B.{pair['b']}")))
 

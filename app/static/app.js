@@ -7,7 +7,12 @@
   const MB = 1048576;
   const MAX_ROWS_SHOWN = 300;
   const MAX_POINTS = 800;
-  const COLORS = { a: "#c98f2e", b: "#4f97d8", out: "#3fae7b", mem: "#9a80e6" };
+  const COLORS = { out: "#3fae7b", mem: "#9a80e6" };
+  const LETTERS = "ABCDEFGHIJKL";
+  const MAX_FILES = LETTERS.length;
+  // One colour per file. The letter always accompanies it, so files past the
+  // eighth reuse a colour without becoming ambiguous.
+  const FILE_COLORS = ["#c98f2e", "#4f97d8", "#d477b4", "#3bb3c3", "#9fb542", "#b98a6a", "#7f8cf0", "#c3c7d1"];
   const MODE_LABELS = {
     matches: "Rows in both files",
     only_a: "Rows only in A",
@@ -15,15 +20,18 @@
     differ: "Values that differ",
   };
 
+  function sideColor(side) {
+    const index = LETTERS.indexOf(String(side).toUpperCase());
+    return index < 0 ? COLORS[side] : FILE_COLORS[index % FILE_COLORS.length];
+  }
+
   const state = {
-    files: { a: null, b: null },
-    token: { a: 0, b: 0 },
-    keyTouched: false,
+    files: [],            // one slot per file; the first is file A
     pairsTouched: false,
-    pairs: [],
-    suggestedPairs: [],
-    mode: "matches",
-    tab: "a",
+    pairs: [],            // { a: column of A, file: index of the other file, b: its column }
+    mode: "matches",      // matches, only (with target), differ
+    target: 0,
+    tab: 0,               // "result" or the index of a file
     running: false,
     job: null,
     stream: null,
@@ -63,7 +71,9 @@
   }
 
   function badge(side) {
-    return el("span", `side-badge side-${side.toLowerCase()}`, side.toUpperCase());
+    const node = el("span", "side-badge", side.toUpperCase());
+    node.style.background = sideColor(side);
+    return node;
   }
 
   function fileSize(bytes) {
@@ -228,7 +238,7 @@
         if (j === i) {
           c.beginPath();
           c.arc(g.x(this.points[i].t), g.y(this.points[i].v), 2, 0, Math.PI * 2);
-          c.fillStyle = COLORS[color];
+          c.fillStyle = sideColor(color);
           c.fill();
           i = j + 1;
           continue;
@@ -239,7 +249,7 @@
           if (k === from) c.moveTo(g.x(p.t), g.y(p.v));
           else c.lineTo(g.x(p.t), g.y(p.v));
         }
-        c.strokeStyle = COLORS[color];
+        c.strokeStyle = sideColor(color);
         c.lineWidth = 2;
         c.lineJoin = "round";
         c.lineCap = "round";
@@ -248,7 +258,7 @@
         c.lineTo(g.x(this.points[from].t), base);
         c.closePath();
         c.globalAlpha = 0.1;
-        c.fillStyle = COLORS[color];
+        c.fillStyle = sideColor(color);
         c.fill();
         c.globalAlpha = 1;
         i = j + 1;
@@ -272,7 +282,7 @@
         c.fill();
         c.beginPath();
         c.arc(g.x(p.t), g.y(p.v), 4, 0, Math.PI * 2);
-        c.fillStyle = COLORS[p.c];
+        c.fillStyle = sideColor(p.c);
         c.fill();
       }
 
@@ -295,7 +305,7 @@
       this.hover = best;
       this.draw();
       const p = this.points[best];
-      showTooltip(event, COLORS[p.c], this.opt.value(p.v), `${this.opt.label(p)} at ${p.t.toFixed(1)} s`);
+      showTooltip(event, sideColor(p.c), this.opt.value(p.v), `${this.opt.label(p)} at ${p.t.toFixed(1)} s`);
     }
   }
 
@@ -339,39 +349,150 @@
 
   // --------------------------------------------------------------- files
 
-  function setMeta(side, text, kind) {
-    const meta = $(side === "a" ? "metaA" : "metaB");
-    meta.textContent = text;
-    if (kind) meta.dataset.state = kind; else delete meta.dataset.state;
-    $(side === "a" ? "pathA" : "pathB").setAttribute("aria-invalid", kind === "error" ? "true" : "false");
+  function newSlot() {
+    const slot = { info: null, token: 0, keyTouched: false, suggested: [] };
+    slot.keySelect = el("select", "select grow");
+    slot.keySelect.disabled = true;
+    slot.keySelect.addEventListener("change", () => { slot.keyTouched = true; refresh(); });
+    return slot;
   }
 
-  async function inspect(side) {
-    const input = $(side === "a" ? "pathA" : "pathB");
-    const path = input.value.trim();
-    const token = ++state.token[side];
+  function loaded() { return state.files.every((slot) => slot.info); }
+
+  function renderSources() {
+    const host = $("sources");
+    host.replaceChildren();
+    state.files.forEach((slot, index) => {
+      const letter = LETTERS[index];
+      const row = el("div", "source");
+      const main = el("div", "source-main");
+      const label = el("label", "label", `File ${letter}`);
+      label.htmlFor = `path${letter}`;
+      const line = el("div", "path-row");
+      const input = el("input", "input mono");
+      input.id = `path${letter}`;
+      input.type = "text";
+      input.spellcheck = false;
+      input.autocomplete = "off";
+      input.placeholder = index === 0 ? "C:\\data\\catalog.csv" : "C:\\data\\supplier_feed.csv";
+      input.value = slot.path || "";
+      input.addEventListener("change", () => inspect(slot));
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inspect(slot); } });
+      const browse = el("button", "btn");
+      browse.type = "button";
+      browse.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse';
+      browse.setAttribute("aria-label", `Browse for file ${letter}`);
+      browse.addEventListener("click", () => pick(slot, browse));
+      line.append(input, browse);
+      if (state.files.length > 2) {
+        const remove = el("button", "btn btn-quiet btn-icon");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove file ${letter}`);
+        remove.title = `Remove file ${letter}`;
+        remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>';
+        remove.addEventListener("click", () => removeFile(slot));
+        line.append(remove);
+      }
+      const meta = el("p", "meta", slot.metaText || "CSV, TSV, JSONL or Excel");
+      if (slot.metaKind) meta.dataset.state = slot.metaKind;
+      main.append(label, line, meta);
+      row.append(badge(letter), main);
+      host.append(row);
+      slot.input = input;
+      slot.meta = meta;
+      slot.keySelect.setAttribute("aria-label", `Key column in file ${letter}`);
+    });
+    $("addFile").disabled = state.files.length >= MAX_FILES || state.running;
+  }
+
+  function setMeta(slot, text, kind) {
+    slot.metaText = text;
+    slot.metaKind = kind || "";
+    if (!slot.meta) return;
+    slot.meta.textContent = text;
+    if (kind) slot.meta.dataset.state = kind; else delete slot.meta.dataset.state;
+    slot.input.setAttribute("aria-invalid", kind === "error" ? "true" : "false");
+  }
+
+  function savePaths() {
+    localStorage.setItem("fc.paths", JSON.stringify(state.files.map((slot) => (slot.info ? slot.info.path : ""))));
+  }
+
+  async function inspect(slot) {
+    const path = slot.input.value.trim();
+    slot.path = path;
+    const token = ++slot.token;
     if (!path) {
-      state.files[side] = null;
-      setMeta(side, "CSV, TSV, JSONL or Excel");
+      slot.info = null;
+      setMeta(slot, "CSV, TSV, JSONL or Excel");
       filesChanged();
       return;
     }
-    if (state.files[side] && state.files[side].path === path) return;
-    setMeta(side, "Reading the file…");
+    if (slot.info && slot.info.path === path) return;
+    setMeta(slot, "Reading the file…");
     try {
       const info = await api("/api/inspect", { path });
-      if (token !== state.token[side]) return;
-      state.files[side] = info;
-      input.value = info.path;
+      if (token !== slot.token) return;
+      slot.info = info;
+      slot.path = info.path;
+      slot.input.value = info.path;
       const rows = info.rows_exact ? `${num.format(info.rows)} rows` : `about ${num.format(info.rows)} rows`;
       const kind = info.format === "excel" ? "Excel, converted to CSV" : info.format.toUpperCase();
-      setMeta(side, `${info.name} · ${kind} · ${fileSize(info.size)} · ${info.columns.length} columns · ${rows}`, "ok");
-      localStorage.setItem(`fc.path.${side}`, info.path);
+      setMeta(slot, `${info.name} · ${kind} · ${fileSize(info.size)} · ${info.columns.length} columns · ${rows}`, "ok");
+      savePaths();
     } catch (err) {
-      if (token !== state.token[side]) return;
-      state.files[side] = null;
-      setMeta(side, err.message, "error");
+      if (token !== slot.token) return;
+      slot.info = null;
+      setMeta(slot, err.message, "error");
     }
+    filesChanged();
+  }
+
+  async function pick(slot, button) {
+    button.disabled = true;
+    setMeta(slot, "Choose a file in the dialog that opened on this computer…");
+    try {
+      const picked = await api("/api/pick", {});
+      if (picked.path) {
+        slot.input.value = picked.path;
+        slot.info = null;
+        await inspect(slot);
+      } else if (slot.info) {
+        slot.info = null;
+        await inspect(slot);
+      } else {
+        setMeta(slot, "CSV, TSV, JSONL or Excel");
+      }
+    } catch (err) {
+      setMeta(slot, err.message, "error");
+    }
+    button.disabled = false;
+  }
+
+  function addFile() {
+    if (state.files.length >= MAX_FILES) return;
+    state.files.push(newSlot());
+    renderSources();
+    filesChanged();
+    state.files[state.files.length - 1].input.focus();
+  }
+
+  function removeFile(slot) {
+    const index = state.files.indexOf(slot);
+    if (index < 0 || state.files.length <= 2) return;
+    state.files.splice(index, 1);
+    // Pairs and the chosen question point at files by position.
+    state.pairs = state.pairs.filter((p) => p.file !== index)
+      .map((p) => (p.file > index ? { ...p, file: p.file - 1 } : p));
+    if (state.mode === "only") {
+      if (state.target === index) { state.mode = "matches"; state.target = 0; }
+      else if (state.target > index) state.target -= 1;
+    }
+    if (state.tab === index) state.tab = "result";
+    else if (typeof state.tab === "number" && state.tab > index) state.tab -= 1;
+    if (index === 0) for (const other of state.files) other.suggested = [];
+    savePaths();
+    renderSources();
     filesChanged();
   }
 
@@ -387,38 +508,122 @@
     if (columns.includes(previous)) select.value = previous;
   }
 
-  async function filesChanged() {
-    const { a, b } = state.files;
-    fillSelect($("keyA"), a ? a.columns : []);
-    fillSelect($("keyB"), b ? b.columns : []);
-    $("keyHint").textContent = a && b
-      ? "Rows match when these two columns hold the same value, compared as text."
-      : "Pick both files to choose the key columns.";
-
-    if (a && b) {
-      try {
-        const suggestion = await api("/api/suggest", { a: a.path, b: b.path });
-        state.suggestedPairs = suggestion.pairs || [];
-        if (suggestion.key && !state.keyTouched) {
-          $("keyA").value = suggestion.key.a;
-          $("keyB").value = suggestion.key.b;
-          $("keyHint").textContent =
-            "Suggested from the column names and sample values. Change it if it is wrong.";
-        }
-        if (!state.pairsTouched) state.pairs = defaultPairs();
-      } catch (err) {
-        state.suggestedPairs = [];
+  function renderKeys() {
+    const host = $("keys");
+    host.replaceChildren();
+    host.className = state.files.length > 2 ? "key-list" : "key-row";
+    state.files.forEach((slot, index) => {
+      fillSelect(slot.keySelect, slot.info ? slot.info.columns : []);
+      const equals = el("span", "equals", "=");
+      equals.setAttribute("aria-hidden", "true");
+      if (state.files.length > 2) {
+        const row = el("div", "key-row");
+        if (index === 0) equals.style.visibility = "hidden";
+        row.append(equals, badge(LETTERS[index]), slot.keySelect);
+        host.append(row);
+      } else {
+        if (index > 0) host.append(equals);
+        host.append(badge(LETTERS[index]), slot.keySelect);
       }
+    });
+  }
+
+  function renderModes() {
+    const host = $("modeList");
+    host.replaceChildren();
+    const count = state.files.length;
+    const options = [{ value: "matches", text: count === 2 ? "Rows in both files" : `Rows in all ${count} files` }];
+    state.files.forEach((slot, index) => {
+      options.push({ value: `only:${index}`, text: `Rows only in ${LETTERS[index]}` });
+    });
+    options.push({ value: "differ", text: "Matched rows whose values differ" });
+    const current = state.mode === "only" ? `only:${state.target}` : state.mode;
+    for (const option of options) {
+      const label = el("label", "radio");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "mode";
+      input.value = option.value;
+      input.checked = option.value === current;
+      label.append(input, el("span", "", option.text));
+      host.append(label);
     }
-    state.pairs = state.pairs.filter((p) => a && b && a.columns.includes(p.a) && b.columns.includes(p.b));
+    $("modeHint").hidden = count === 2;
+  }
+
+  function renderTabs() {
+    const host = $("tabs");
+    host.replaceChildren();
+    const make = (key, nodes) => {
+      const button = el("button", "tab");
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-controls", "tablePanel");
+      button.setAttribute("aria-selected", String(state.tab === key));
+      button.append(...nodes);
+      button.addEventListener("click", () => selectTab(key));
+      host.append(button);
+    };
+    make("result", [document.createTextNode("Result")]);
+    state.files.forEach((slot, index) => {
+      make(index, [badge(LETTERS[index]), document.createTextNode(`File ${LETTERS[index]}`)]);
+    });
+  }
+
+  let changeToken = 0;
+
+  async function filesChanged() {
+    const token = ++changeToken;
+    renderKeys();
+    renderModes();
+    renderTabs();
+    const first = state.files[0];
+    const count = state.files.length;
+    $("keyHint").textContent = loaded()
+      ? `Rows match when these ${count === 2 ? "two" : count} columns hold the same value, compared as text.`
+      : `Pick ${count === 2 ? "both" : "all"} files to choose the key columns.`;
+
+    if (first.info) {
+      // Each other file is matched against file A.
+      await Promise.all(state.files.slice(1).map(async (slot, offset) => {
+        if (!slot.info) return;
+        try {
+          const suggestion = await api("/api/suggest", { a: first.info.path, b: slot.info.path });
+          if (token !== changeToken) return;
+          slot.suggested = suggestion.pairs || [];
+          if (suggestion.key) {
+            if (offset === 0 && !first.keyTouched) first.keySelect.value = suggestion.key.a;
+            if (!slot.keyTouched) slot.keySelect.value = suggestion.key.b;
+            if (loaded()) {
+              $("keyHint").textContent =
+                "Suggested from the column names and sample values. Change it if it is wrong.";
+            }
+          }
+        } catch (err) {
+          slot.suggested = [];
+        }
+      }));
+      if (token !== changeToken) return;
+      if (!state.pairsTouched) state.pairs = defaultPairs();
+    }
+    state.pairs = state.pairs.filter((p) => {
+      const other = state.files[p.file];
+      return first.info && other && other.info && first.info.columns.includes(p.a) && other.info.columns.includes(p.b);
+    });
     renderPairs();
     renderTable();
     refresh();
   }
 
   function defaultPairs() {
-    const numeric = state.suggestedPairs.filter((p) => /price|cost|amount|qty|quantity|stock/i.test(`${p.a} ${p.b}`));
-    return (numeric.length ? numeric : state.suggestedPairs).slice(0, 1).map((p) => ({ a: p.a, b: p.b }));
+    const pairs = [];
+    state.files.forEach((slot, index) => {
+      if (index === 0 || !slot.info) return;
+      const numeric = slot.suggested.filter((p) => /price|cost|amount|qty|quantity|stock/i.test(`${p.a} ${p.b}`));
+      const best = (numeric.length ? numeric : slot.suggested)[0];
+      if (best) pairs.push({ a: best.a, file: index, b: best.b });
+    });
+    return pairs;
   }
 
   // --------------------------------------------------------------- pairs
@@ -426,16 +631,16 @@
   function renderPairs() {
     const host = $("pairs");
     host.replaceChildren();
-    const { a, b } = state.files;
-    if (!a || !b) return;
+    const first = state.files[0];
+    if (!loaded()) return;
     state.pairs.forEach((pair, index) => {
       const row = el("div", "pair");
       const selectA = el("select", "select grow");
       const selectB = el("select", "select grow");
       selectA.setAttribute("aria-label", `Column of file A in pair ${index + 1}`);
-      selectB.setAttribute("aria-label", `Column of file B in pair ${index + 1}`);
-      fillSelect(selectA, a.columns, pair.a);
-      fillSelect(selectB, b.columns, pair.b);
+      selectB.setAttribute("aria-label", `Column of file ${LETTERS[pair.file]} in pair ${index + 1}`);
+      fillSelect(selectA, first.info.columns, pair.a);
+      fillSelect(selectB, state.files[pair.file].info.columns, pair.b);
       selectA.addEventListener("change", () => { pair.a = selectA.value; state.pairsTouched = true; refresh(); });
       selectB.addEventListener("change", () => { pair.b = selectB.value; state.pairsTouched = true; refresh(); });
       const remove = el("button", "btn btn-quiet btn-icon");
@@ -448,20 +653,52 @@
         renderPairs();
         refresh();
       });
-      row.append(badge("a"), selectA, badge("b"), selectB, remove);
+      let other = badge(LETTERS[pair.file]);
+      if (state.files.length > 2) {
+        // Which file the column of file A is compared with
+        other = el("select", "select pair-file");
+        other.setAttribute("aria-label", `File compared with A in pair ${index + 1}`);
+        state.files.forEach((slot, position) => {
+          if (position === 0) return;
+          const option = el("option", "", LETTERS[position]);
+          option.value = String(position);
+          other.append(option);
+        });
+        other.value = String(pair.file);
+        other.style.borderColor = sideColor(LETTERS[pair.file]);
+        other.addEventListener("change", () => {
+          pair.file = Number(other.value);
+          const columns = state.files[pair.file].info.columns;
+          const match = state.files[pair.file].suggested.find((p) => p.a === pair.a);
+          pair.b = match ? match.b : columns.includes(pair.b) ? pair.b : columns[0];
+          state.pairsTouched = true;
+          renderPairs();
+          refresh();
+        });
+      }
+      row.append(badge("A"), selectA, other, selectB, remove);
       host.append(row);
     });
   }
 
   function addPair() {
-    const { a, b } = state.files;
-    if (!a || !b) return;
-    const used = new Set(state.pairs.map((p) => p.a));
-    const suggestion = state.suggestedPairs.find((p) => !used.has(p.a));
-    const pair = suggestion
-      ? { a: suggestion.a, b: suggestion.b }
-      : { a: a.columns.find((c) => c !== $("keyA").value) || a.columns[0],
-          b: b.columns.find((c) => c !== $("keyB").value) || b.columns[0] };
+    if (!loaded()) return;
+    const first = state.files[0];
+    const used = new Set(state.pairs.map((p) => `${p.file}:${p.a}`));
+    let pair = null;
+    state.files.forEach((slot, index) => {
+      if (pair || index === 0) return;
+      const suggestion = slot.suggested.find((p) => !used.has(`${index}:${p.a}`));
+      if (suggestion) pair = { a: suggestion.a, file: index, b: suggestion.b };
+    });
+    if (!pair) {
+      const other = state.files[1];
+      pair = {
+        a: first.info.columns.find((c) => c !== first.keySelect.value) || first.info.columns[0],
+        file: 1,
+        b: other.info.columns.find((c) => c !== other.keySelect.value) || other.info.columns[0],
+      };
+    }
     state.pairs.push(pair);
     state.pairsTouched = true;
     renderPairs();
@@ -472,20 +709,24 @@
 
   function spec() {
     return {
-      a: { path: state.files.a.path, key: $("keyA").value },
-      b: { path: state.files.b.path, key: $("keyB").value },
+      files: state.files.map((slot) => ({ path: slot.info.path, key: slot.keySelect.value })),
       mode: state.mode,
+      target: state.target,
       strategy: $("strategy").value,
       pairs: state.mode === "differ" ? state.pairs : [],
     };
   }
 
   function problem() {
-    const { a, b } = state.files;
-    if (!a && !b) return "Choose two files to compare";
-    if (!a) return "Choose file A";
-    if (!b) return "Choose file B";
-    if (!$("keyA").value || !$("keyB").value) return "Choose the key columns";
+    const missing = state.files.findIndex((slot) => !slot.info);
+    if (state.files.every((slot) => !slot.info)) return "Choose the files to compare";
+    if (missing >= 0) {
+      return missing < 2 ? `Choose file ${LETTERS[missing]}` : `Choose file ${LETTERS[missing]}, or remove it`;
+    }
+    if (state.files.some((slot) => !slot.keySelect.value)) return "Choose the key columns";
+    if (state.files.length > 2 && $("strategy").value === "duckdb") {
+      return "DuckDB is set up for two files. Choose another join strategy";
+    }
     if (state.mode === "differ" && !state.pairs.length) return "Add a pair of columns to compare";
     return "";
   }
@@ -506,7 +747,7 @@
   async function refreshSql() {
     const box = $("sql");
     if (problem()) {
-      box.textContent = "Pick both files to see the query.";
+      box.textContent = loaded() ? `${problem()}.` : "Pick the files to see the query.";
       box.dataset.ready = "false";
       return;
     }
@@ -541,6 +782,7 @@
     $("runIcon").setAttribute("href", running ? "#i-stop" : "#i-play");
     button.disabled = running ? false : Boolean(problem());
     for (const id of ["strategy", "demoBtn"]) $(id).disabled = running;
+    $("addFile").disabled = running || state.files.length >= MAX_FILES;
   }
 
   function resetMonitor() {
@@ -599,6 +841,7 @@
 
   function handle(event) {
     if (event.type === "start") onStart(event);
+    else if (event.type === "step") onStep(event);
     else if (event.type === "tick") onTick(event);
     else if (event.type === "done") finish("done", event.run);
     else if (event.type === "cancelled") finish("cancelled", event.run);
@@ -614,22 +857,60 @@
     $("flowNote").textContent = event.strategy_label;
     memChart.hline = { v: event.baseline / MB, label: `baseline ${Math.round(event.baseline / MB)} MB` };
 
-    const build = event.build;
-    const probe = event.probe;
-    const verb = { index: "Index", memory: "Load", merge: "Stream" }[event.strategy];
-    setLaneHead("laneBuild", build, `${verb} file ${build}`);
-    setLaneHead("laneProbe", probe, `Stream file ${probe}`);
-    $("laneOut").querySelector(".lane-title").textContent = MODE_LABELS[event.mode];
+    renderLegend();
+    setStep(event);
     renderTable();
+  }
+
+  // A comparison of more than two files runs as one join per extra file.
+  function onStep(event) {
+    const start = state.start;
+    if (!start) return;
+    Object.assign(start, {
+      step: event.step, steps: event.steps, probe: event.probe, build: event.build,
+      probe_name: event.probe_name, strategy: event.strategy, strategy_label: event.strategy_label,
+    });
+    state.lastTick = null;
+    state.samples = [{ t: event.elapsed, total: 0 }];
+    const marker = { t: event.elapsed, label: `step ${event.step}` };
+    rateChart.markers.push(marker);
+    memChart.markers.push(marker);
+    for (const id of ["laneBuild", "laneProbe", "laneOut"]) setLane(id, 0, "–", false);
+    setStep(start);
+  }
+
+  function setStep(start) {
+    const verb = { index: "Index", memory: "Load", merge: "Stream" }[start.strategy];
+    const probeName = start.probe_name || `file ${start.probe}`;
+    start.probe_name = probeName;
+    setLaneHead("laneBuild", start.build, `${verb} file ${start.build}`);
+    setLaneHead("laneProbe", start.probe, `Stream ${probeName.replace(/^the /, "")}`);
+    const midway = start.steps > 1 && start.step < start.steps;
+    $("laneOut").querySelector(".lane-title").textContent =
+      midway ? "Rows kept so far" : start.mode_label || MODE_LABELS[start.mode];
+    const steps = start.steps > 1 ? ` · step ${start.step} of ${start.steps}` : "";
+    $("flowNote").textContent = `${start.strategy_label}${steps}`;
+  }
+
+  function renderLegend() {
+    const host = $("rateLegend");
+    host.replaceChildren();
+    state.files.forEach((slot, index) => {
+      const item = el("li");
+      const key = el("span", "key");
+      key.style.background = sideColor(LETTERS[index]);
+      item.append(key, document.createTextNode(`reading ${LETTERS[index]}`));
+      host.append(item);
+    });
   }
 
   function setLaneHead(id, side, title) {
     const lane = $(id);
     const mark = lane.querySelector(".side-badge");
-    mark.className = `side-badge side-${side.toLowerCase()}`;
+    mark.style.background = sideColor(side);
     mark.textContent = side;
     lane.querySelector(".lane-title").textContent = title;
-    lane.querySelector(".fill").className = `fill fill-${side.toLowerCase()}`;
+    lane.querySelector(".fill").style.background = sideColor(side);
     lane.querySelector(".track").setAttribute("aria-label", title);
   }
 
@@ -666,7 +947,7 @@
       const reading = (indexing ? start.build : start.probe).toLowerCase();
       rateChart.push({ t: tick.elapsed, v: rate, c: reading });
       memChart.push({ t: tick.elapsed, v: tick.rss / MB, c: "mem" });
-      if (previous && previous.phase === "indexing" && !indexing && start.strategy !== "merge") {
+      if (previous && previous.phase === "indexing" && !indexing && start.strategy !== "merge" && !(start.steps > 1)) {
         const marker = { t: tick.elapsed, label: "join starts" };
         rateChart.markers.push(marker);
         memChart.markers.push(marker);
@@ -677,7 +958,7 @@
 
     // Stat panels
     $("statOut").textContent = num.format(tick.out);
-    $("statOutSub").textContent = outCaption(start.mode, tick);
+    $("statOutSub").textContent = outCaption(start, tick);
     if (!done) $("statRate").textContent = num.format(Math.round(rate));
     $("statMem").textContent = num.format(Math.round(tick.rss / MB));
     $("statMemSub").textContent =
@@ -693,17 +974,19 @@
     const buildWord = { index: "rows indexed", memory: "rows in memory", merge: "rows read" }[start.strategy];
     setLane("laneBuild", buildPct, `${num.format(tick.build_rows)} ${buildWord}`, indexing || start.strategy === "merge");
     setLane("laneProbe", probePct, `${num.format(tick.probe_rows)} rows read`, !indexing && !done);
-    const share = start.mode === "differ" ? pct(tick.out, tick.joined) : pct(tick.out, tick.probe_rows);
-    const basis = start.mode === "differ" ? "matched rows" : `file ${start.probe}`;
+    const filtered = start.mode === "differ" && !(start.step < start.steps);
+    const share = filtered ? pct(tick.out, tick.joined) : pct(tick.out, tick.probe_rows);
+    const basis = filtered ? "matched rows" : start.probe_name;
     // The bar grows under the streamed file and stops at the final share.
     setLane("laneOut", share * probePct / 100, `${num.format(tick.out)} rows · ${share.toFixed(1)}% of ${basis}`, !indexing);
 
     // Status line
     if (!done) {
       const phasePct = indexing ? buildPct : probePct;
-      const phaseText = indexing
+      const stepText = start.steps > 1 ? `Step ${start.step} of ${start.steps} · ` : "";
+      const phaseText = stepText + (indexing
         ? `${start.strategy === "memory" ? "Loading" : "Indexing"} file ${start.build}`
-        : `Joining, streaming file ${start.probe}`;
+        : `Joining, streaming ${start.probe_name}`);
       setStatus(`${phaseText} · ${phasePct.toFixed(0)}%`, "running");
       $("statTimeSub").textContent = `${phaseText} · ${phasePct.toFixed(0)}%`;
     }
@@ -713,7 +996,15 @@
     updateTableNote();
   }
 
-  function outCaption(mode, tick) {
+  function outCaption(start, tick) {
+    const mode = start.mode;
+    if (start.steps > 1) {
+      // Counts before the last step are of the result so far.
+      if (start.step < start.steps) return `After step ${start.step} of ${start.steps}`;
+      if (mode === "matches") return `Rows found in all ${start.steps + 1} files`;
+      if (mode === "only") return `Rows of ${start.probe} with no match in the other files`;
+      return `Of ${num.format(tick.joined)} matched rows`;
+    }
     if (mode === "matches") return "Rows found in both files";
     if (mode === "only_a") return "Rows of A with no match in B";
     if (mode === "only_b") return "Rows of B with no match in A";
@@ -770,9 +1061,7 @@
 
   function selectTab(tab) {
     state.tab = tab;
-    for (const button of document.querySelectorAll(".tab")) {
-      button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-    }
+    renderTabs();
     renderTable();
   }
 
@@ -820,11 +1109,12 @@
       body.append(fragment);
       empty.hidden = rows.length > 0;
       empty.textContent = !state.start
-        ? "No result yet. Choose two files and press Run."
+        ? "No result yet. Choose the files and press Run."
         : state.running ? "Waiting for the first rows…"
         : "No rows. Nothing in these files answers this question.";
     } else {
-      const file = state.files[state.tab];
+      const slot = state.files[state.tab];
+      const file = slot ? slot.info : null;
       if (file) {
         for (const column of file.columns) headRow.append(headerCell("", column));
         head.append(headRow);
@@ -833,7 +1123,7 @@
         body.append(fragment);
       }
       empty.hidden = Boolean(file);
-      empty.textContent = `Pick file ${state.tab.toUpperCase()} to preview its first rows.`;
+      empty.textContent = `Pick file ${LETTERS[state.tab] || ""} to preview its first rows.`;
     }
     updateTableNote();
   }
@@ -867,7 +1157,8 @@
           : `A sample of ${num.format(rows.length)} out of ${num.format(total)} rows. Download the CSV for all of them.`;
       } else note.textContent = `${num.format(total)} rows`;
     } else {
-      const file = state.files[state.tab];
+      const slot = state.files[state.tab];
+      const file = slot ? slot.info : null;
       note.textContent = file ? `First ${file.sample.length} rows of ${file.name}` : "";
     }
   }
@@ -880,7 +1171,7 @@
     for (const run of state.runs) {
       const tr = el("tr");
       tr.append(el("td", "", new Date(run.started_at * 1000).toLocaleTimeString()));
-      tr.append(el("td", "", MODE_LABELS[run.mode] || run.mode));
+      tr.append(el("td", "", run.mode_label || MODE_LABELS[run.mode] || run.mode));
       tr.append(el("td", "", run.strategy_label));
       tr.append(el("td", "num", num.format(run.out)));
       tr.append(el("td", "num", durationText(run.elapsed)));
@@ -903,35 +1194,7 @@
 
   // ---------------------------------------------------------------- wire
 
-  for (const side of ["a", "b"]) {
-    const input = $(side === "a" ? "pathA" : "pathB");
-    input.addEventListener("change", () => inspect(side));
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inspect(side); } });
-  }
-
-  for (const button of document.querySelectorAll("[data-browse]")) {
-    button.addEventListener("click", async () => {
-      const side = button.dataset.browse;
-      button.disabled = true;
-      setMeta(side, "Choose a file in the dialog that opened on this computer…");
-      try {
-        const picked = await api("/api/pick", {});
-        if (picked.path) {
-          $(side === "a" ? "pathA" : "pathB").value = picked.path;
-          state.files[side] = null;
-          await inspect(side);
-        } else if (state.files[side]) {
-          state.files[side] = null;
-          await inspect(side);
-        } else {
-          setMeta(side, "CSV, TSV, JSONL or Excel");
-        }
-      } catch (err) {
-        setMeta(side, err.message, "error");
-      }
-      button.disabled = false;
-    });
-  }
+  $("addFile").addEventListener("click", addFile);
 
   $("demoBtn").addEventListener("click", async () => {
     const button = $("demoBtn");
@@ -940,13 +1203,15 @@
     button.textContent = "Generating…";
     try {
       const demo = await api("/api/demo", { rows, sorted: $("demoSorted").checked });
-      $("pathA").value = demo.a;
-      $("pathB").value = demo.b;
-      state.files.a = state.files.b = null;
-      state.keyTouched = state.pairsTouched = false;
+      const [first, second] = state.files;
+      first.input.value = demo.a;
+      second.input.value = demo.b;
+      first.info = second.info = null;
+      first.keyTouched = second.keyTouched = false;
+      state.pairsTouched = false;
       $("demoNote").textContent = demo.note;
       $("demoNote").hidden = false;
-      await Promise.all([inspect("a"), inspect("b")]);
+      await Promise.all([inspect(first), inspect(second)]);
     } catch (err) {
       showBanner(err.message);
     }
@@ -954,26 +1219,26 @@
     button.disabled = state.running;
   });
 
-  $("keyA").addEventListener("change", () => { state.keyTouched = true; refresh(); });
-  $("keyB").addEventListener("change", () => { state.keyTouched = true; refresh(); });
   $("strategy").addEventListener("change", refresh);
   $("addPair").addEventListener("click", addPair);
   $("runBtn").addEventListener("click", run);
   $("bannerClose").addEventListener("click", () => { $("banner").hidden = true; });
 
   $("modeList").addEventListener("change", (event) => {
-    state.mode = event.target.value;
-    if (state.mode === "differ" && !state.pairs.length && state.files.a && state.files.b) {
+    const value = event.target.value;
+    if (value.startsWith("only:")) {
+      state.mode = "only";
+      state.target = Number(value.slice(5));
+    } else {
+      state.mode = value;
+    }
+    if (state.mode === "differ" && !state.pairs.length && loaded()) {
       state.pairs = defaultPairs();
       if (!state.pairs.length) addPair();
       renderPairs();
     }
     refresh();
   });
-
-  for (const button of document.querySelectorAll(".tab")) {
-    button.addEventListener("click", () => selectTab(button.dataset.tab));
-  }
 
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -983,14 +1248,24 @@
   });
 
   async function boot() {
-    for (const side of ["a", "b"]) {
-      const saved = localStorage.getItem(`fc.path.${side}`);
-      if (saved) $(side === "a" ? "pathA" : "pathB").value = saved;
+    let saved = [];
+    try {
+      saved = JSON.parse(localStorage.getItem("fc.paths") || "[]");
+    } catch (err) {
+      saved = [];
     }
+    if (!saved.length) saved = [localStorage.getItem("fc.path.a") || "", localStorage.getItem("fc.path.b") || ""];
+    saved = saved.filter((path, index) => index < 2 || path).slice(0, MAX_FILES);
+    while (saved.length < 2) saved.push("");
+    state.files = saved.map((path) => Object.assign(newSlot(), { path }));
+    renderSources();
+    renderKeys();
+    renderModes();
+    renderTabs();
     renderTable();
     renderRuns();
     refresh();
-    await Promise.all([inspect("a"), inspect("b")]);
+    await Promise.all(state.files.map((slot) => inspect(slot)));
     try {
       const data = await api("/api/runs");
       state.runs = data.runs || [];

@@ -178,6 +178,7 @@ ul { list-style: none; }
   width: 18px;
   height: 18px;
   border-radius: 3px;
+  background: var(--line-strong);
   color: #0e121a;
   font-size: 11px;
   font-weight: 700;
@@ -455,3 +456,12 @@ ul { list-style: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* Any number of files */
+#sources { display: grid; gap: 12px; }
+#addFile { margin-top: 10px; }
+.key-list { display: grid; gap: 6px; }
+.key-list .key-row { min-width: 0; }
+.pair-file { flex: 0 0 52px; width: 52px; padding-left: 8px; font-weight: 600; }
+.legend { flex-wrap: wrap; row-gap: 2px; }
+.tabs { flex-wrap: wrap; }

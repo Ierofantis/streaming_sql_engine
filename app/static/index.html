@@ -27,7 +27,7 @@
     <svg class="icon crumb-sep" aria-hidden="true"><use href="#i-chevron"/></svg>
     <h1>File compare</h1>
   </nav>
-  <p class="run-status" id="runStatus" role="status" aria-live="polite">Choose two files to compare</p>
+  <p class="run-status" id="runStatus" role="status" aria-live="polite">Choose the files to compare</p>
   <div class="topbar-actions">
     <label class="inline-field" for="strategy">Join strategy</label>
     <select id="strategy" class="select">
@@ -51,28 +51,8 @@
     <div class="panel">
       <div class="panel-head"><h2>Sources</h2></div>
       <div class="panel-body">
-        <div class="source" data-side="a">
-          <span class="side-badge side-a" aria-hidden="true">A</span>
-          <div class="source-main">
-            <label class="label" for="pathA">File A</label>
-            <div class="path-row">
-              <input id="pathA" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="C:\data\catalog.csv">
-              <button class="btn" type="button" data-browse="a"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
-            </div>
-            <p class="meta" id="metaA">CSV, TSV, JSONL or Excel</p>
-          </div>
-        </div>
-        <div class="source" data-side="b">
-          <span class="side-badge side-b" aria-hidden="true">B</span>
-          <div class="source-main">
-            <label class="label" for="pathB">File B</label>
-            <div class="path-row">
-              <input id="pathB" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="C:\data\supplier_feed.csv">
-              <button class="btn" type="button" data-browse="b"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
-            </div>
-            <p class="meta" id="metaB">CSV, TSV, JSONL or Excel</p>
-          </div>
-        </div>
+        <div id="sources"></div>
+        <button id="addFile" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add another file</button>
         <div class="demo-row">
           <label class="label" for="demoRows">No files at hand? Generate synthetic demo files</label>
           <div class="path-row">
@@ -94,24 +74,14 @@
       <div class="panel-body">
         <fieldset class="group">
           <legend class="label">Match rows where</legend>
-          <div class="key-row">
-            <span class="side-badge side-a" aria-hidden="true">A</span>
-            <select id="keyA" class="select grow" aria-label="Key column in file A" disabled></select>
-            <span class="equals" aria-hidden="true">=</span>
-            <span class="side-badge side-b" aria-hidden="true">B</span>
-            <select id="keyB" class="select grow" aria-label="Key column in file B" disabled></select>
-          </div>
-          <p class="meta" id="keyHint">Pick both files to choose the key columns.</p>
+          <div class="key-row" id="keys"></div>
+          <p class="meta" id="keyHint">Pick the files to choose the key columns.</p>
         </fieldset>
 
         <fieldset class="group">
           <legend class="label">Show</legend>
-          <div class="radio-list" id="modeList">
-            <label class="radio"><input type="radio" name="mode" value="matches" checked><span>Rows in both files</span></label>
-            <label class="radio"><input type="radio" name="mode" value="only_a"><span>Rows only in A</span></label>
-            <label class="radio"><input type="radio" name="mode" value="only_b"><span>Rows only in B</span></label>
-            <label class="radio"><input type="radio" name="mode" value="differ"><span>Matched rows whose values differ</span></label>
-          </div>
+          <div class="radio-list" id="modeList"></div>
+          <p class="meta" id="modeHint" hidden>"Rows only in A" are the rows of A whose key is in none of the other files. Every other file is matched against file A.</p>
         </fieldset>
 
         <fieldset class="group" id="pairsGroup" hidden>
@@ -125,7 +95,7 @@
 
     <div class="panel">
       <div class="panel-head"><h2>Generated SQL</h2></div>
-      <pre class="sql mono" id="sql" tabindex="0">Pick both files to see the query.</pre>
+      <pre class="sql mono" id="sql" tabindex="0">Pick the files to see the query.</pre>
     </div>
   </section>
 
@@ -164,13 +134,13 @@
       <div class="flow" id="flow">
         <div class="lane" id="laneBuild">
           <span class="lane-step">1</span>
-          <div class="lane-name"><span class="side-badge side-b" aria-hidden="true">B</span><span class="lane-title">Index file B</span></div>
+          <div class="lane-name"><span class="side-badge" aria-hidden="true">B</span><span class="lane-title">Index file B</span></div>
           <div class="track" role="progressbar" aria-label="File B indexed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill fill-b"></div></div>
           <span class="lane-value">–</span>
         </div>
         <div class="lane" id="laneProbe">
           <span class="lane-step">2</span>
-          <div class="lane-name"><span class="side-badge side-a" aria-hidden="true">A</span><span class="lane-title">Stream file A</span></div>
+          <div class="lane-name"><span class="side-badge" aria-hidden="true">A</span><span class="lane-title">Stream file A</span></div>
           <div class="track" role="progressbar" aria-label="File A streamed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill fill-a"></div></div>
           <span class="lane-value">–</span>
         </div>
@@ -187,10 +157,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>Throughput</h2>
-          <ul class="legend" aria-label="Legend">
-            <li><span class="key key-a"></span>reading A</li>
-            <li><span class="key key-b"></span>reading B</li>
-          </ul>
+          <ul class="legend" aria-label="Legend" id="rateLegend"></ul>
         </div>
         <div class="chart" id="chartRate" role="img" aria-label="Rows read per second over time. No data yet."></div>
       </div>
@@ -202,11 +169,7 @@
 
     <div class="panel">
       <div class="panel-head">
-        <div class="tabs" role="tablist" aria-label="Table">
-          <button class="tab" role="tab" id="tabResult" aria-selected="false" aria-controls="tablePanel" data-tab="result" type="button">Result</button>
-          <button class="tab" role="tab" id="tabA" aria-selected="true" aria-controls="tablePanel" data-tab="a" type="button"><span class="side-badge side-a" aria-hidden="true">A</span>File A</button>
-          <button class="tab" role="tab" id="tabB" aria-selected="false" aria-controls="tablePanel" data-tab="b" type="button"><span class="side-badge side-b" aria-hidden="true">B</span>File B</button>
-        </div>
+        <div class="tabs" role="tablist" aria-label="Table" id="tabs"></div>
         <p class="panel-note" id="tableNote"></p>
         <a class="btn" id="downloadBtn" hidden download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</a>
       </div>

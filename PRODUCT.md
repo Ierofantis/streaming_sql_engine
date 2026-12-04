@@ -12,11 +12,11 @@ FastAPI server with a single static page (plain HTML, CSS and JavaScript, no fra
 
 ## Users
 
-Technical users: developers and data people who install the package with pip. They have two large files (CSV, TSV, JSONL or Excel), often too big for a spreadsheet, and need to know which rows match, which are missing from one side, and which differ.
+Technical users: developers and data people who install the package with pip. They have two or more large files (CSV, TSV, JSONL or Excel), often too big for a spreadsheet, and need to know which rows match, which are missing from one side, and which differ.
 
 ## Product Purpose
 
-File Compare is a local app on top of the streaming-sql-engine library. The user picks two files, maps the key columns, chooses a question and watches the join run live. It doubles as the demonstration of the engine: speed and memory use are shown while the job runs. Success is a correct result file plus a visible, believable memory and throughput figure.
+File Compare is a local app on top of the streaming-sql-engine library. The user picks two or more files (up to twelve), maps the key columns, chooses a question and watches the join run live. It doubles as the demonstration of the engine: speed and memory use are shown while the job runs. Success is a correct result file plus a visible, believable memory and throughput figure.
 
 ## Positioning
 
@@ -29,7 +29,7 @@ Runs locally; files never leave the machine. One comparison at a time. Results a
 ## Capabilities and Constraints
 
 - Inputs: CSV, TSV, JSONL; Excel (.xlsx) is converted to CSV once.
-- Questions: rows in both files, rows only in A, rows only in B, rows whose compared values differ.
+- Questions: rows in all files, rows only in one of them, rows whose compared values differ. With more than two files, every other file is matched against file A and the run is one join per extra file.
 - Join strategies: file index (low memory), in-memory hash, merge (both files sorted by key).
 - Keys are compared as text; compared values as numbers when both are numeric.
 - No aggregations, no fuzzy matching, no writing back to source systems.
