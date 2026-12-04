@@ -192,3 +192,6 @@ Thumbs.db
 # *.jsonl
 # *.parquet
 
+
+# Benchmark data (generated)
+benchmarks/data/

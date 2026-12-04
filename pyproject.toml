@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "streaming-sql-engine"
-version = "0.1.31"
+version = "0.2.0"
 description = "Streaming SQL Engine: Lightweight Cross Data Source Integration for Resource Constraint Environments"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -74,4 +74,7 @@ package-dir = {"streaming_sql_engine" = "."}
 [tool.setuptools.package-data]
 "*" = ["*.md", "*.txt"]
 "streaming_sql_engine.app" = ["static/*"]
+
+[tool.setuptools.exclude-package-data]
+"streaming_sql_engine" = ["DESIGN.md", "PRODUCT.md"]
 

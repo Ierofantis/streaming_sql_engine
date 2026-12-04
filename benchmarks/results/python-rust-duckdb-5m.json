@@ -1,0 +1,152 @@
+{
+  "environment": {
+    "date": "2026-12-04T23:16:47",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cores": "4 physical, 8 logical",
+    "ram_gb": 31.7,
+    "python": "3.14.3",
+    "duckdb": "2.0.1",
+    "sse_native": "0.1.0"
+  },
+  "rows": 5000000,
+  "repeats": 3,
+  "cases": [
+    {
+      "shape": "shuffled",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "py-index": {
+          "seconds": [
+            102.781
+          ],
+          "median": 102.781,
+          "peak_mb": 191.0,
+          "rows": 4800000,
+          "threads": 1,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "py-memory": {
+          "seconds": [
+            96.606
+          ],
+          "median": 96.606,
+          "peak_mb": 4085.1,
+          "rows": 4800000,
+          "threads": 1,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "sse-index": {
+          "seconds": [
+            1.8942223999765702,
+            1.594589399988763,
+            2.0837619000230916
+          ],
+          "median": 1.8942223999765702,
+          "peak_mb": 97.1,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            3.7473311999929138,
+            3.9673261999851093,
+            4.3706583000021055
+          ],
+          "median": 3.9673261999851093,
+          "peak_mb": 1237.6,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "sorted",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "py-index": {
+          "seconds": [
+            129.233
+          ],
+          "median": 129.233,
+          "peak_mb": 193.6,
+          "rows": 4800000,
+          "threads": 1,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "py-memory": {
+          "seconds": [
+            133.99
+          ],
+          "median": 133.99,
+          "peak_mb": 4088.6,
+          "rows": 4800000,
+          "threads": 1,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "py-merge": {
+          "seconds": [
+            121.909
+          ],
+          "median": 121.909,
+          "peak_mb": 68.5,
+          "rows": 4800000,
+          "threads": 1,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "sse-index": {
+          "seconds": [
+            1.6313130000489764,
+            1.3907467999961227,
+            1.6217858999734744
+          ],
+          "median": 1.6217858999734744,
+          "peak_mb": 94.8,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "sse-merge": {
+          "seconds": [
+            1.567363000009209,
+            1.5054985999595374,
+            1.3561152999754995
+          ],
+          "median": 1.5054985999595374,
+          "peak_mb": 51.5,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            4.0316535999882035,
+            4.356795899977442,
+            4.391834199952427
+          ],
+          "median": 4.356795899977442,
+          "peak_mb": 1208.5,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    }
+  ]
+}

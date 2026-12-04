@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" width="980" height="360" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="Join two CSV files of 5 million rows on a key, write 4,800,000 rows as CSV">
+<rect width="980" height="360" rx="6" fill="#0e121a"/>
+<text x="16" y="34" fill="#e6eaf2" font-size="17" font-weight="600">Join two CSV files of 5 million rows on a key, write 4,800,000 rows as CSV</text>
+<text x="16" y="56" fill="#a3aec2" font-size="12.5">Each run in a fresh process, input files in the file cache. Every engine returns the same rows. Python joins: one run each.</text>
+<rect x="16" y="74" width="468" height="242" rx="4" fill="#171c26" stroke="#2a3242"/>
+<text x="32" y="102" fill="#e6eaf2" font-size="14" font-weight="600">Time (median, lower is better)</text>
+<text x="32" y="138" fill="#a3aec2" font-size="12.5">Python · file index</text>
+<rect x="210" y="127" width="173.6" height="14" rx="2" fill="#5d6980"><title>Python · file index: 129 s</title></rect>
+<text x="391.6" y="138" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">129 s</text>
+<text x="32" y="168" fill="#a3aec2" font-size="12.5">Python · in-memory hash</text>
+<rect x="210" y="157" width="180.0" height="14" rx="2" fill="#5d6980"><title>Python · in-memory hash: 134 s</title></rect>
+<text x="398.0" y="168" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">134 s</text>
+<text x="32" y="198" fill="#a3aec2" font-size="12.5">Python · merge</text>
+<rect x="210" y="187" width="163.8" height="14" rx="2" fill="#5d6980"><title>Python · merge: 122 s</title></rect>
+<text x="381.8" y="198" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">122 s</text>
+<text x="32" y="228" fill="#e6eaf2" font-size="12.5" font-weight="600">Rust · file index</text>
+<rect x="210" y="217" width="2.2" height="14" rx="2" fill="#3fae7b"><title>Rust · file index: 1.6 s</title></rect>
+<text x="220.2" y="228" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">1.6 s</text>
+<text x="32" y="258" fill="#e6eaf2" font-size="12.5" font-weight="600">Rust · merge</text>
+<rect x="210" y="247" width="2.0" height="14" rx="2" fill="#3fae7b"><title>Rust · merge: 1.5 s</title></rect>
+<text x="220.0" y="258" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">1.5 s</text>
+<text x="32" y="288" fill="#a3aec2" font-size="12.5">DuckDB</text>
+<rect x="210" y="277" width="5.9" height="14" rx="2" fill="#5d6980"><title>DuckDB: 4.4 s</title></rect>
+<text x="223.9" y="288" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">4.4 s</text>
+<rect x="496" y="74" width="468" height="242" rx="4" fill="#171c26" stroke="#2a3242"/>
+<text x="512" y="102" fill="#e6eaf2" font-size="14" font-weight="600">Peak memory (lower is better)</text>
+<text x="512" y="138" fill="#a3aec2" font-size="12.5">Python · file index</text>
+<rect x="690" y="127" width="8.5" height="14" rx="2" fill="#5d6980"><title>Python · file index: 194 MB</title></rect>
+<text x="706.5" y="138" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">194 MB</text>
+<text x="512" y="168" fill="#a3aec2" font-size="12.5">Python · in-memory hash</text>
+<rect x="690" y="157" width="180.0" height="14" rx="2" fill="#5d6980"><title>Python · in-memory hash: 4,089 MB</title></rect>
+<text x="878.0" y="168" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">4,089 MB</text>
+<text x="512" y="198" fill="#a3aec2" font-size="12.5">Python · merge</text>
+<rect x="690" y="187" width="3.0" height="14" rx="2" fill="#5d6980"><title>Python · merge: 68 MB</title></rect>
+<text x="701.0" y="198" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">68 MB</text>
+<text x="512" y="228" fill="#e6eaf2" font-size="12.5" font-weight="600">Rust · file index</text>
+<rect x="690" y="217" width="4.2" height="14" rx="2" fill="#3fae7b"><title>Rust · file index: 95 MB</title></rect>
+<text x="702.2" y="228" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">95 MB</text>
+<text x="512" y="258" fill="#e6eaf2" font-size="12.5" font-weight="600">Rust · merge</text>
+<rect x="690" y="247" width="2.3" height="14" rx="2" fill="#3fae7b"><title>Rust · merge: 52 MB</title></rect>
+<text x="700.3" y="258" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">52 MB</text>
+<text x="512" y="288" fill="#a3aec2" font-size="12.5">DuckDB</text>
+<rect x="690" y="277" width="53.2" height="14" rx="2" fill="#5d6980"><title>DuckDB: 1,208 MB</title></rect>
+<text x="751.2" y="288" fill="#e6eaf2" font-size="12.5" font-variant-numeric="tabular-nums">1,208 MB</text>
+<text x="16" y="344" fill="#a3aec2" font-size="11.5">503 MB input, sorted · 4 physical, 8 logical cores, 31.7 GB RAM · DuckDB 2.0.1, Python 3.14.3 · green: this project&#x27;s Rust kernels</text>
+</svg>

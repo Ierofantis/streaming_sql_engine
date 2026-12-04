@@ -19,7 +19,7 @@ except FileNotFoundError:
 
 setup(
     name="streaming-sql-engine",
-    version="0.1.31",
+    version="0.2.0",
     author="Ierofantis",
     author_email="teopanta1986@gmail.com",
     description="Streaming SQL Engine: Lightweight Cross Data Source Integration for Resource Constraint Environments",
@@ -34,7 +34,8 @@ setup(
     entry_points={"console_scripts": ["sse-compare=streaming_sql_engine.app.__main__:main"]},
     exclude_package_data={
         "": ["setup.py", "*.pyc", "__pycache__", "build/*", "dist/*", "*.egg-info/*"],
-        "streaming_sql_engine": ["setup.py", "test/*", "test_data/*", "build/*", "dist/*"]
+        "streaming_sql_engine": ["setup.py", "test/*", "test_data/*", "build/*", "dist/*",
+                                 "DESIGN.md", "PRODUCT.md"]
     },
     classifiers=[
         "Development Status :: 3 - Alpha",

@@ -78,6 +78,12 @@ sse-compare                      # or: python -m streaming_sql_engine.app
 
 From a source checkout: `python run_app.py`.
 
+![File Compare after a run: totals, join flow, throughput and memory charts, result rows, and the session's runs with Python, Rust and DuckDB side by side](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-runs.png)
+
+While a comparison runs, the counters, charts and result rows update live:
+
+![File Compare during a run](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-running.png)
+
 1. Pick file A and file B (or generate synthetic demo files).
 2. Confirm the key columns; the app suggests them from column names and sample values.
 3. Choose what to show: rows in both files, rows only in A, rows only in B, or matched rows whose values differ.
@@ -91,6 +97,55 @@ cd native && maturin develop --release
 ```
 
 Each run happens in its own process, so the memory figure is the cost of that run alone. Run the same comparison with the "In-memory hash" strategy to see the difference against the default file index join.
+
+"DuckDB (for comparison)" runs the same comparison in DuckDB if it is installed (`pip install duckdb`), so you can put its time and memory next to the engine's own in the runs table.
+
+---
+
+## Benchmark: Python, Rust and DuckDB
+
+The job: read two CSV files of 5 million rows, join them on a key, write the result (4.8 million rows) as CSV.
+
+![Median time and peak memory for the Python joins, the Rust joins and DuckDB](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/benchmark.svg)
+
+Both files sorted by the key, 503 MB of input:
+
+| Engine | Time | Peak memory |
+|---|---|---|
+| Python, file index join | 129 s | 194 MB |
+| Python, in-memory hash join | 134 s | 4,089 MB |
+| Python, merge join | 122 s | 68 MB |
+| **Rust, file index join** | **1.6 s** | **95 MB** |
+| **Rust, merge join** | **1.5 s** | **52 MB** |
+| DuckDB 2.0.1 | 4.4 s | 1,208 MB |
+
+Rust file index join against DuckDB on other data shapes (median of 5 runs):
+
+| Data shape | Rust time | DuckDB time | Rust memory | DuckDB memory |
+|---|---|---|---|---|
+| File B shuffled | 2.4 s | 5.7 s | 99 MB | 1,254 MB |
+| Both files shuffled | 2.1 s | 5.1 s | 97 MB | 1,280 MB |
+| Both files sorted | 1.7 s | 4.2 s | 98 MB | 1,275 MB |
+| Wide rows (2.4 GB input) | 9.6 s | 8.1 s | 106 MB | 2,301 MB |
+| Repeated keys in B | 2.0 s | 4.7 s | 164 MB | 1,305 MB |
+| Only 10% of rows match | 1.0 s | 2.7 s | 82 MB | 1,265 MB |
+
+How to read this:
+
+- **Machine:** a laptop with 4 physical / 8 logical cores and 32 GB RAM, Windows 11, Python 3.14. Rust and DuckDB use all 8 threads; the Python joins use one.
+- **Method:** every run is a fresh process, the input files are already in the operating system's file cache, runs are interleaved, and the engines must produce the same result (row count, plus a checksum of the output for Rust and DuckDB). The Python joins were run once each; everything else is a median of 3 or 5 runs.
+- **DuckDB reads the columns as text** here, as this engine does. With its own type detection it was up to 16% faster and used 6–26% less memory.
+- **This is one job, not a general comparison.** DuckDB is a full analytical database; the Rust kernels do a two-file equality join on one key and copy bytes from input to output. On wide rows DuckDB is faster.
+- **Not measured:** files larger than RAM, and machines with more cores.
+
+Reproduce it (needs `duckdb`, `psutil` and the Rust extension):
+
+```bash
+python benchmarks/bench_vs_duckdb.py --rows 5000000            # Rust and DuckDB, six data shapes
+python benchmarks/bench_vs_duckdb.py --rows 5000000 --python --shapes shuffled,sorted
+```
+
+Full reports: [Rust and DuckDB](benchmarks/results/rust-vs-duckdb-5m.md), [with the Python joins](benchmarks/results/python-rust-duckdb-5m.md).
 
 ---
 

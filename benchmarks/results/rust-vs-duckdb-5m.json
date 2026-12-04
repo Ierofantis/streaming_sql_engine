@@ -1,0 +1,439 @@
+{
+  "environment": {
+    "date": "2026-12-04T22:51:21",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cores": "4 physical, 8 logical",
+    "ram_gb": 31.7,
+    "python": "3.14.3",
+    "duckdb": "2.0.1",
+    "sse_native": "0.1.0"
+  },
+  "rows": 5000000,
+  "repeats": 5,
+  "cases": [
+    {
+      "shape": "shuffled",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            5.085658599971794,
+            1.881364599976223,
+            2.1449397999676876,
+            2.4270463999710046,
+            2.36327590001747
+          ],
+          "median": 2.36327590001747,
+          "peak_mb": 99.2,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            5.069801100005861,
+            5.47978139994666,
+            5.9103341000154614,
+            5.698869900021236,
+            5.8746780000510626
+          ],
+          "median": 5.698869900021236,
+          "peak_mb": 1253.7,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            4.737206999969203,
+            4.853847499995027,
+            5.891226599982474,
+            5.297196700004861,
+            5.424572600051761
+          ],
+          "median": 5.297196700004861,
+          "peak_mb": 1252.2,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            6.061403699975926,
+            4.598667700018268,
+            4.91969309997512,
+            4.976738400000613,
+            5.928232200036291
+          ],
+          "median": 4.976738400000613,
+          "peak_mb": 930.9,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "both_shuffled",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            1.675634799990803,
+            2.0761877999757417,
+            1.9407500000088476,
+            2.2783730999799445,
+            2.271513000014238
+          ],
+          "median": 2.0761877999757417,
+          "peak_mb": 97.3,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            5.911351700022351,
+            5.839073100010864,
+            3.934570499986876,
+            4.5974111999967135,
+            5.1144914999604225
+          ],
+          "median": 5.1144914999604225,
+          "peak_mb": 1280.1,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            4.365418699977454,
+            4.7995118999970146,
+            4.332246400008444,
+            4.089755699969828,
+            4.192823600023985
+          ],
+          "median": 4.332246400008444,
+          "peak_mb": 1296.9,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            4.134279000048991,
+            4.451860499975737,
+            4.192360599990934,
+            4.593935299955774,
+            4.439262000028975
+          ],
+          "median": 4.439262000028975,
+          "peak_mb": 943.6,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "sorted",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            1.7252211999730207,
+            2.039438000007067,
+            1.6624219000223093,
+            1.5371862999745645,
+            1.6538201999501325
+          ],
+          "median": 1.6624219000223093,
+          "peak_mb": 98.1,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "sse-merge": {
+          "seconds": [
+            1.4102815999649465,
+            1.8378364999662153,
+            1.6547070000087842,
+            1.419181799981743,
+            1.4949793999549001
+          ],
+          "median": 1.4949793999549001,
+          "peak_mb": 51.4,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            4.166032000037376,
+            4.35087600001134,
+            4.025023000023793,
+            4.240483300003689,
+            4.9089971000212245
+          ],
+          "median": 4.240483300003689,
+          "peak_mb": 1275.4,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            4.714619600039441,
+            4.704620000033174,
+            4.187649399973452,
+            4.729661099961959,
+            4.604572399985045
+          ],
+          "median": 4.704620000033174,
+          "peak_mb": 1239.0,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            4.028057600022294,
+            4.116533600026742,
+            5.007976199965924,
+            4.705415100033861,
+            4.012124100001529
+          ],
+          "median": 4.116533600026742,
+          "peak_mb": 974.0,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "wide",
+      "mode": "matches",
+      "input_mb": 2404.5,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            10.933734700025525,
+            11.788119599979836,
+            9.617791799944825,
+            8.561733599985018,
+            9.248860599996988
+          ],
+          "median": 9.617791799944825,
+          "peak_mb": 106.2,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            15.585541800013743,
+            7.670577500015497,
+            8.138041500002146,
+            7.74943909997819,
+            8.237244899966754
+          ],
+          "median": 8.138041500002146,
+          "peak_mb": 2300.9,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            11.850782399997115,
+            9.400992200011387,
+            7.689025799976662,
+            15.860530100006144,
+            11.570524799986742
+          ],
+          "median": 11.570524799986742,
+          "peak_mb": 2461.3,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            7.765607599983923,
+            7.67401030001929,
+            7.601427700021304,
+            11.277636300015729,
+            8.61440500000026
+          ],
+          "median": 7.765607599983923,
+          "peak_mb": 2168.7,
+          "rows": 4800000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "duplicates",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            1.6607418999774382,
+            1.9025949999922886,
+            1.9765442000352778,
+            2.6365723000490107,
+            1.9652605000301264
+          ],
+          "median": 1.9652605000301264,
+          "peak_mb": 163.7,
+          "rows": 4900000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            4.716422000026796,
+            6.351132599986158,
+            5.406500999990385,
+            4.201091700000688,
+            4.024213199969381
+          ],
+          "median": 4.716422000026796,
+          "peak_mb": 1305.2,
+          "rows": 4900000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            4.436718899989501,
+            5.429416300030425,
+            4.7971517000114545,
+            4.369895900017582,
+            4.280664100020658
+          ],
+          "median": 4.436718899989501,
+          "peak_mb": 1253.5,
+          "rows": 4900000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            3.7482870999956504,
+            4.669037899991963,
+            4.70169519999763,
+            5.225038899981882,
+            4.071276800008491
+          ],
+          "median": 4.669037899991963,
+          "peak_mb": 958.1,
+          "rows": 4900000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    },
+    {
+      "shape": "sparse",
+      "mode": "matches",
+      "input_mb": 503.0,
+      "agree": true,
+      "engines": {
+        "sse-index": {
+          "seconds": [
+            1.0172427999787033,
+            1.1382457000436261,
+            0.9607743000378832,
+            0.910710200027097,
+            1.0852378000272438
+          ],
+          "median": 1.0172427999787033,
+          "peak_mb": 82.1,
+          "rows": 500000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb": {
+          "seconds": [
+            2.6693534000078216,
+            3.1850683000520803,
+            2.79877240001224,
+            2.6705621000146493,
+            2.6615129000274464
+          ],
+          "median": 2.6705621000146493,
+          "peak_mb": 1264.5,
+          "rows": 500000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-unordered": {
+          "seconds": [
+            2.773784000019077,
+            3.2504967999993823,
+            2.895169099967461,
+            2.7290634000091814,
+            2.836370999983046
+          ],
+          "median": 2.836370999983046,
+          "peak_mb": 1232.3,
+          "rows": 500000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        },
+        "duckdb-typed": {
+          "seconds": [
+            2.7741162999882363,
+            2.374778299999889,
+            2.246397999988403,
+            2.0190301000257023,
+            2.2033755999873392
+          ],
+          "median": 2.246397999988403,
+          "peak_mb": 919.7,
+          "rows": 500000,
+          "threads": 8,
+          "memory_kind": "peak private bytes",
+          "failed_runs": 0
+        }
+      }
+    }
+  ]
+}
