@@ -110,6 +110,8 @@ pip install maturin
 cd native && maturin develop --release
 ```
 
+How the Rust code works, step by step: [docs/rust-kernels.md](docs/rust-kernels.md).
+
 Each run happens in its own process, so the memory figure is the cost of that run alone. Run the same comparison with the "In-memory hash" strategy to see the difference against the default file index join.
 
 "DuckDB (for comparison)" runs the same comparison in DuckDB if it is installed (`pip install duckdb`), so you can put its time and memory next to the engine's own in the runs table.
