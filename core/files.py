@@ -55,3 +55,68 @@ def read_rows(path: str, columns: List[str], delimiter: str) -> Iterator[Dict[st
             if len(values) < width:
                 values = values + [""] * (width - len(values))
             yield {name: (value or None) for name, value in zip(columns, values)}
+
+
+def sort_file(
+    path: str,
+    key: str,
+    out_path: Optional[str] = None,
+    delimiter: Optional[str] = None,
+    threads: int = 0,
+) -> Dict[str, Any]:
+    """
+    Write a copy of a CSV or TSV file sorted by one column, ready for a merge join.
+
+    Rows are ordered by the key as text (the order the merge join compares
+    in), and rows with the same key keep their order. With the Rust extension
+    (sse_native) the file is memory-mapped and sorted on every core, holding
+    only the keys in memory; without it, Python sorts the rows in memory.
+
+    Args:
+        path: The file to sort
+        key: The column to sort by
+        out_path: Where to write; next to the file, as name.sorted_by_<key>.ext, when omitted
+        delimiter: Field separator; found from the header line when omitted
+        threads: Threads for the Rust sort; 0 is every core
+
+    Returns:
+        {"path": the sorted file, "rows": rows written, "engine": "rust" or "python"}
+
+    Example:
+        from streaming_sql_engine import Engine, sort_file
+
+        feed = sort_file("feed.csv", "barcode")["path"]
+        engine.register("feed", source(feed), ordered_by="barcode")
+    """
+    file = describe_file(path, delimiter)
+    if key not in file["columns"]:
+        raise ValueError(f"Column '{key}' not found in {file['path']}. "
+                         f"Available columns: {', '.join(file['columns'])}")
+    if out_path is None:
+        stem, extension = os.path.splitext(file["path"])
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in key)
+        out_path = f"{stem}.sorted_by_{safe}{extension}"
+    out_path = os.path.abspath(os.path.expanduser(str(out_path)))
+    if os.path.normcase(out_path) == os.path.normcase(file["path"]):
+        raise ValueError("The sorted copy cannot replace the file being read. Choose another out_path.")
+
+    try:
+        import sse_native
+        native = sse_native if hasattr(sse_native, "sort_file") else None
+    except ImportError:
+        native = None
+    if native is not None:
+        done = native.sort_file(file["path"], key, out_path, delimiter=file["delimiter"], threads=threads)
+        return {"path": out_path, "rows": done["rows"], "engine": "rust"}
+
+    position = file["columns"].index(key)
+    with open(file["path"], "r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+        reader = csv.reader(handle, delimiter=file["delimiter"])
+        header = next(reader)
+        rows = [values for values in reader if values]
+    rows.sort(key=lambda values: values[position] if position < len(values) else "")
+    with open(out_path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter=file["delimiter"])
+        writer.writerow(header)
+        writer.writerows(rows)
+    return {"path": out_path, "rows": len(rows), "engine": "python"}

@@ -14,6 +14,9 @@
 //!
 //! `index_join` joins two files in any order through an index of one of them.
 //!
+//! `sort_file` writes a copy of a file ordered by one column, for `merge_join`
+//! and the engine's merge join.
+//!
 //! `FileQuery` runs the scan, filter and join part of a SQL query over
 //! delimited files and hands the result rows to Python in batches.
 
@@ -704,7 +707,7 @@ impl Layout {
                 Ok(true) => {}
                 _ => return None,
             }
-            let key = record.get(self.key_index).unwrap_or(b"").trim_ascii();
+            let key = self.key_of(&record);
             if key.is_empty() {
                 continue;
             }
@@ -1167,7 +1170,7 @@ fn build_index(
 /// Reads records of the indexed file back by offset. One per thread.
 struct Lookup<'x> {
     layout: &'x Layout,
-    index: &'x KeyIndex,
+    index: Option<&'x KeyIndex>,
     core: csv_core::Reader,
     fields: Vec<u8>,
     ends: Vec<usize>,
@@ -1176,7 +1179,7 @@ struct Lookup<'x> {
 }
 
 impl<'x> Lookup<'x> {
-    fn new(layout: &'x Layout, index: &'x KeyIndex) -> Self {
+    fn new(layout: &'x Layout, index: Option<&'x KeyIndex>) -> Self {
         Lookup {
             layout,
             index,
@@ -1190,10 +1193,19 @@ impl<'x> Lookup<'x> {
 
     /// Load the record that starts at `offset` into `self.record`.
     fn read_at(&mut self, offset: usize) -> bool {
-        let data = &self.layout.data[offset..];
-        let line = match memchr::memchr(b'\n', data) {
-            Some(end) => &data[..end],
-            None => data,
+        self.read_record(offset).is_some()
+    }
+
+    /// As `read_at`; returns where the record after it starts, or None at the end of the file.
+    fn read_record(&mut self, offset: usize) -> Option<usize> {
+        let all = &self.layout.data[..];
+        if offset >= all.len() {
+            return None;
+        }
+        let data = &all[offset..];
+        let (line, after) = match memchr::memchr(b'\n', data) {
+            Some(end) => (&data[..end], offset + end + 1),
+            None => (data, all.len()),
         };
         self.record.clear();
         if !self.layout.has_quotes || memchr::memchr(b'"', line).is_none() {
@@ -1205,18 +1217,19 @@ impl<'x> Lookup<'x> {
                 start = hit + 1;
             }
             self.record.push_field(&line[start..]);
-            return true;
+            return Some(after);
         }
 
         // Quoted: the record may run past the line, so parse from here.
         use csv_core::ReadRecordResult as Step;
         self.core.reset();
-        let (mut input, mut used, mut count) = (data, 0, 0);
+        let (mut input, mut used, mut count, mut consumed) = (data, 0, 0, 0);
         loop {
             let (step, read, wrote, ended) =
                 self.core
                     .read_record(input, &mut self.fields[used..], &mut self.ends[count..]);
             input = &input[read..];
+            consumed += read;
             used += wrote;
             count += ended;
             match step {
@@ -1230,7 +1243,7 @@ impl<'x> Lookup<'x> {
                     self.ends.resize(grown, 0);
                 }
                 Step::Record => break,
-                Step::End => return false,
+                Step::End => return None,
             }
         }
         let mut start = 0;
@@ -1238,7 +1251,7 @@ impl<'x> Lookup<'x> {
             self.record.push_field(&self.fields[start..end]);
             start = end;
         }
-        true
+        Some(record_start(all, offset + consumed))
     }
 
     fn key(&self) -> &[u8] {
@@ -1276,7 +1289,7 @@ fn probe_range<W: Write>(
                 output.row(&record, &record)?;
             }
         } else {
-            lookup.index.candidates(hash_key(key), &mut found);
+            lookup.index.expect("an index join has an index").candidates(hash_key(key), &mut found);
             if unmatched_only {
                 let mut matched = false;
                 for &offset in &found {
@@ -1409,7 +1422,7 @@ fn run_index_join(job: &Job, threads: usize) -> Result<IndexTotals, Failure> {
         // Cannot be cut into ranges: stream it front to back on this thread.
         let mut output = Output::new(sink, &plan);
         output.writer.write_record(job.header).map_err(|e| e.to_string())?;
-        let mut lookup = Lookup::new(build, &index);
+        let mut lookup = Lookup::new(build, Some(&index));
         let mut last_report = Instant::now();
         let range = probe.data_start..probe.data.len();
         totals.probe_rows = probe_range(probe, range, &mut lookup, &mut output, |rows, bytes, output| {
@@ -1444,7 +1457,7 @@ fn run_index_join(job: &Job, threads: usize) -> Result<IndexTotals, Failure> {
         ranges,
         threads,
         |range| {
-            let mut lookup = Lookup::new(build, &index);
+            let mut lookup = Lookup::new(build, Some(&index));
             let mut output = Output::new(Vec::with_capacity(RANGE_BYTES), &plan);
             let outcome = probe_range(probe, bounds[range]..bounds[range + 1], &mut lookup, &mut output,
                                       |_, _, _| Ok(()))
@@ -1734,11 +1747,15 @@ struct JoinStep {
     left_column: usize,
     /// LEFT JOIN: a row without a match goes on.
     keep_unmatched: bool,
+    /// Both files are sorted by the join key: walk the joined file alongside
+    /// the streamed one instead of looking keys up in an index.
+    merge: bool,
 }
 
 struct QueryPlan {
     /// The streamed table first, then one per join.
     tables: Vec<Layout>,
+    paths: Vec<String>,
     /// The index of each joined table; None for the streamed one.
     indexes: Vec<Option<KeyIndex>>,
     joins: Vec<JoinStep>,
@@ -1795,9 +1812,69 @@ impl QueryPlan {
         // A key from a table that had no match: the Python join drops the row.
         if has_table {
             let mut matched = false;
-            if !key.is_empty() {
+            if !key.is_empty() && join.merge {
+                let mut group = std::mem::take(&mut state.merges[step].group);
+                let cursor = &mut state.merges[step];
+                if !cursor.have_group || cursor.group_key != key {
+                    // Move the joined file up to this key and note its records.
+                    let layout = lookups[step].layout;
+                    if cursor.have_group && key.as_slice() < cursor.group_key.as_slice() {
+                        state.error = Some(format!(
+                            "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
+                            self.paths[join.left_table],
+                            String::from_utf8_lossy(&key),
+                            String::from_utf8_lossy(&cursor.group_key)
+                        ));
+                    }
+                    let mut at = match cursor.at {
+                        Some(at) => at,
+                        None => layout.lower_bound(&key, layout.data_start),
+                    };
+                    group.clear();
+                    while state.error.is_none() {
+                        let Some(next) = lookups[step].read_record(at) else { break };
+                        let found = lookups[step].key();
+                        if !found.is_empty() {
+                            if found < cursor.last_right.as_slice() {
+                                state.error = Some(format!(
+                                    "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
+                                    self.paths[step + 1],
+                                    String::from_utf8_lossy(found),
+                                    String::from_utf8_lossy(&cursor.last_right)
+                                ));
+                                break;
+                            }
+                            match found.cmp(key.as_slice()) {
+                                Ordering::Less => {}
+                                Ordering::Equal => group.push(at),
+                                Ordering::Greater => break,
+                            }
+                            cursor.last_right.clear();
+                            cursor.last_right.extend_from_slice(found);
+                        }
+                        at = next;
+                    }
+                    cursor.at = Some(at);
+                    cursor.group_key.clear();
+                    cursor.group_key.extend_from_slice(&key);
+                    cursor.have_group = true;
+                }
+                if state.error.is_none() {
+                    for &offset in &group {
+                        if lookups[step].read_at(offset) {
+                            matched = true;
+                            state.bound[step + 1] = true;
+                            self.descend(step + 1, root, lookups, state, batch);
+                            if self.first_match_only {
+                                break;
+                            }
+                        }
+                    }
+                }
+                state.merges[step].group = group;
+            } else if !key.is_empty() {
                 let mut found = std::mem::take(&mut lookups[step].found);
-                lookups[step].index.candidates(hash_key(&key), &mut found);
+                lookups[step].index.expect("a hash join has an index").candidates(hash_key(&key), &mut found);
                 for &offset in &found {
                     // A slot only says the hash matched; compare the real key.
                     if lookups[step].read_at(offset) && lookups[step].key() == key.as_slice() {
@@ -1811,7 +1888,7 @@ impl QueryPlan {
                 }
                 lookups[step].found = found;
             }
-            if !matched && join.keep_unmatched {
+            if !matched && join.keep_unmatched && state.error.is_none() {
                 state.bound[step + 1] = false;
                 self.descend(step + 1, root, lookups, state, batch);
             }
@@ -1825,6 +1902,14 @@ impl QueryPlan {
         let mut reader = csv_reader(slice, root.delimiter, false, 1 << 16);
         let mut record = ByteRecord::new();
         let mut batch = Batch::default();
+        // Each range finds its own place in the merge-joined files.
+        state.error = None;
+        for cursor in &mut state.merges {
+            cursor.at = None;
+            cursor.have_group = false;
+            cursor.group.clear();
+            cursor.last_right.clear();
+        }
         loop {
             match reader.read_byte_record(&mut record) {
                 Ok(true) => {}
@@ -1832,6 +1917,9 @@ impl QueryPlan {
                 Err(e) => return Err(e.to_string()),
             }
             self.descend(0, &record, lookups, state, &mut batch);
+            if let Some(error) = state.error.take() {
+                return Err(error);
+            }
         }
         Ok(batch)
     }
@@ -1842,6 +1930,23 @@ struct WorkerState {
     bound: Vec<bool>,
     /// The key being looked up at each join.
     keys: Vec<Vec<u8>>,
+    /// Where each merge join stands in its file; unused by the hash joins.
+    merges: Vec<MergeCursor>,
+    /// Set when a merge join meets keys out of order.
+    error: Option<String>,
+}
+
+/// The place of one merge join in its joined file, within one range.
+#[derive(Default)]
+struct MergeCursor {
+    /// Offset of the next record to read; None until the range's first key is searched for.
+    at: Option<usize>,
+    /// Offsets of the records whose key is `group_key`.
+    group: Vec<usize>,
+    group_key: Vec<u8>,
+    have_group: bool,
+    /// The last key read from the joined file, to notice a file that is not sorted.
+    last_right: Vec<u8>,
 }
 
 /// Record-aligned cut points for a file whose quoting rules out finding
@@ -1886,11 +1991,13 @@ fn query_worker(shared: Arc<QueryShared>) {
     let plan = &shared.plan;
     let ranges = plan.bounds.len() - 1;
     let mut lookups: Vec<Lookup> = (1..plan.tables.len())
-        .map(|table| Lookup::new(&plan.tables[table], plan.indexes[table].as_ref().expect("joined table has an index")))
+        .map(|table| Lookup::new(&plan.tables[table], plan.indexes[table].as_ref()))
         .collect();
     let mut state = WorkerState {
         bound: vec![true; plan.tables.len()],
         keys: vec![Vec::new(); plan.joins.len()],
+        merges: (0..plan.joins.len()).map(|_| MergeCursor::default()).collect(),
+        error: None,
     };
     loop {
         let range = shared.next.fetch_add(1, AtomicOrdering::Relaxed);
@@ -2014,6 +2121,7 @@ struct FileQuery {
     ranges: usize,
     threads: usize,
     index_bytes: usize,
+    merge_joins: usize,
 }
 
 impl FileQuery {
@@ -2063,7 +2171,7 @@ impl Drop for FileQuery {
 #[pymethods]
 impl FileQuery {
     #[new]
-    #[pyo3(signature = (tables, joins, filters, output, first_match_only=false, omit_missing=false, threads=0))]
+    #[pyo3(signature = (tables, joins, filters, output, first_match_only=false, omit_missing=false, threads=0, merge=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -2074,10 +2182,20 @@ impl FileQuery {
         first_match_only: bool,
         omit_missing: bool,
         threads: usize,
+        merge: Option<Vec<bool>>,
     ) -> PyResult<FileQuery> {
         if tables.is_empty() || joins.len() + 1 != tables.len() {
             return Err(PyValueError::new_err("A query needs one table plus one per join"));
         }
+        // merge[n]: join n reads two files sorted by its key, so it needs no index.
+        let merge = merge.unwrap_or_default();
+        let wants_merge: Vec<bool> = (0..joins.len()).map(|n| merge.get(n).copied().unwrap_or(false)).collect();
+        for (number, (left_table, _, _)) in joins.iter().enumerate() {
+            if wants_merge[number] && *left_table != 0 {
+                return Err(PyValueError::new_err("A merge join takes its key from the first table"));
+            }
+        }
+        let merge_tables = wants_merge.clone();
         let threads = if threads == 0 { default_threads() } else { threads };
         let mut specs = Vec::with_capacity(tables.len());
         for (path, delimiter, key) in &tables {
@@ -2095,7 +2213,9 @@ impl FileQuery {
                 }
                 let mut layout = Layout::open_keyed(path, key.as_deref(), *delimiter, threads)?;
                 layout.exact = true;
-                let index = if number == 0 {
+                // A file whose quoting hides its record starts cannot be searched
+                // by key, so it is joined through an index after all.
+                let index = if number == 0 || (merge_tables[number - 1] && layout.unsplittable.is_none()) {
                     None
                 } else {
                     match build_index(&layout, threads, |_, _| Ok(())) {
@@ -2120,6 +2240,7 @@ impl FileQuery {
                 left_table: *left_table,
                 left_column: column_index(&layouts, &paths, *left_table, left_column)?,
                 keep_unmatched: *keep_unmatched,
+                merge: wants_merge[number] && indexes[number + 1].is_none(),
             });
         }
         let mut by_depth: Vec<Vec<Expr>> = (0..layouts.len()).map(|_| Vec::new()).collect();
@@ -2145,10 +2266,12 @@ impl FileQuery {
         let ranges = bounds.len() - 1;
         let index_bytes = indexes.iter().flatten().map(KeyIndex::bytes).sum();
         let workers = threads.min(ranges).max(1);
+        let merge_joins = steps.iter().filter(|step| step.merge).count();
 
         let shared = Arc::new(QueryShared {
             plan: QueryPlan {
                 tables: layouts,
+                paths,
                 indexes,
                 joins: steps,
                 filters: by_depth,
@@ -2177,6 +2300,7 @@ impl FileQuery {
             ranges,
             threads: workers,
             index_bytes,
+            merge_joins,
         })
     }
 
@@ -2225,6 +2349,12 @@ impl FileQuery {
     #[getter]
     fn index_bytes(&self) -> usize {
         self.index_bytes
+    }
+
+    /// How many of the joins run as merge joins.
+    #[getter]
+    fn merge_joins(&self) -> usize {
+        self.merge_joins
     }
 }
 
@@ -2385,11 +2515,195 @@ fn index_join<'py>(
     Ok(result)
 }
 
+// -------------------------------------------------------------------- sort
+
+/// Input bytes handed to a sort worker at a time.
+const SORT_CHUNK_BYTES: usize = 4 << 20;
+
+/// One record of the file being sorted.
+struct SortEntry {
+    /// The first eight bytes of the key, big-endian: most comparisons end here.
+    prefix: u64,
+    /// The key in the run's arena.
+    key_at: usize,
+    key_len: u32,
+    /// The record in the file, with its line ending.
+    len: u32,
+    start: usize,
+}
+
+/// The records one thread read, sorted by key.
+struct SortRun {
+    entries: Vec<SortEntry>,
+    keys: Vec<u8>,
+}
+
+impl SortRun {
+    #[inline]
+    fn key(&self, entry: &SortEntry) -> &[u8] {
+        &self.keys[entry.key_at..entry.key_at + entry.key_len as usize]
+    }
+
+    /// Keys as text, byte by byte (which is code point order for UTF-8);
+    /// records with the same key keep their order in the file.
+    #[inline]
+    fn compare(&self, left: &SortEntry, right: &SortEntry) -> Ordering {
+        left.prefix
+            .cmp(&right.prefix)
+            .then_with(|| self.key(left).cmp(self.key(right)))
+            .then_with(|| left.start.cmp(&right.start))
+    }
+}
+
+#[inline]
+fn key_prefix(key: &[u8]) -> u64 {
+    let mut head = [0u8; 8];
+    let take = key.len().min(8);
+    head[..take].copy_from_slice(&key[..take]);
+    u64::from_be_bytes(head)
+}
+
+/// Write the records of `layout` to `out_path` ordered by its key column.
+/// Returns the number of records written.
+fn sort_layout(layout: &Layout, out_path: &str, threads: usize) -> Result<u64, String> {
+    let data = &layout.data[..];
+    let bounds = chunk_bounds(layout, SORT_CHUNK_BYTES, threads > 1);
+    let chunks = bounds.len() - 1;
+    let next = AtomicUsize::new(0);
+
+    let worker = || -> Result<SortRun, String> {
+        let mut run = SortRun { entries: Vec::new(), keys: Vec::new() };
+        let mut record = ByteRecord::new();
+        loop {
+            let chunk = next.fetch_add(1, AtomicOrdering::Relaxed);
+            if chunk >= chunks {
+                break;
+            }
+            let (from, to) = (bounds[chunk], bounds[chunk + 1]);
+            let mut reader = csv_reader(&data[from..to], layout.delimiter, false, 1 << 16);
+            loop {
+                let before = reader.position().byte() as usize;
+                match reader.read_byte_record(&mut record) {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(error) => return Err(format!("Cannot read a record: {error}")),
+                }
+                let start = record_start(data, from + before);
+                let end = from + reader.position().byte() as usize;
+                let length = end - start;
+                if length > u32::MAX as usize {
+                    return Err("A record is larger than 4 GB".to_string());
+                }
+                let key = record.get(layout.key_index).unwrap_or(b"");
+                run.entries.push(SortEntry {
+                    prefix: key_prefix(key),
+                    key_at: run.keys.len(),
+                    key_len: key.len() as u32,
+                    len: length as u32,
+                    start,
+                });
+                run.keys.extend_from_slice(key);
+            }
+        }
+        let SortRun { mut entries, keys } = run;
+        let view = SortRun { entries: Vec::new(), keys };
+        entries.sort_unstable_by(|left, right| view.compare(left, right));
+        Ok(SortRun { entries, keys: view.keys })
+    };
+
+    let runs: Vec<SortRun> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads.max(1)).map(|_| scope.spawn(&worker)).collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap_or_else(|_| Err("A sort thread stopped unexpectedly".to_string())))
+            .collect::<Result<Vec<_>, String>>()
+    })?;
+
+    let file = File::create(out_path).map_err(|e| format!("Cannot write {out_path}: {e}"))?;
+    let mut out = BufWriter::with_capacity(IO_BUFFER, file);
+    let failed = |e: std::io::Error| format!("Cannot write {out_path}: {e}");
+    let header = &data[..layout.data_start];
+    out.write_all(header).map_err(failed)?;
+    if !header.is_empty() && !header.ends_with(b"\n") {
+        out.write_all(b"\n").map_err(failed)?;
+    }
+
+    // Merge the runs: with a handful of them, looking at each head is enough.
+    let mut heads = vec![0usize; runs.len()];
+    let mut written = 0u64;
+    loop {
+        let mut best: Option<usize> = None;
+        for (number, run) in runs.iter().enumerate() {
+            let Some(entry) = run.entries.get(heads[number]) else { continue };
+            best = match best {
+                None => Some(number),
+                Some(leader) => {
+                    let ahead = &runs[leader].entries[heads[leader]];
+                    let order = ahead
+                        .prefix
+                        .cmp(&entry.prefix)
+                        .then_with(|| runs[leader].key(ahead).cmp(run.key(entry)))
+                        .then_with(|| ahead.start.cmp(&entry.start));
+                    Some(if order == Ordering::Greater { number } else { leader })
+                }
+            };
+        }
+        let Some(number) = best else { break };
+        let entry = &runs[number].entries[heads[number]];
+        heads[number] += 1;
+        let bytes = &data[entry.start..entry.start + entry.len as usize];
+        out.write_all(bytes).map_err(failed)?;
+        if !bytes.ends_with(b"\n") {
+            out.write_all(b"\n").map_err(failed)?; // the file's last record had no line ending
+        }
+        written += 1;
+    }
+    out.flush().map_err(failed)?;
+    Ok(written)
+}
+
+/// Sort a delimited file by one column and write the result to `out_path`.
+///
+/// Rows are ordered by the key as text, byte by byte, which is the order the
+/// engine's merge join expects; rows with the same key keep their order.
+/// Records are copied as they stand in the file, quoting included.
+/// The file is memory-mapped and the keys are held in memory (the key plus
+/// 32 bytes per row); the rows themselves are not.
+///
+/// threads: 0 uses every core.
+/// Returns a dict with rows and threads.
+#[pyfunction]
+#[pyo3(signature = (path, key, out_path, delimiter=",", threads=0))]
+fn sort_file<'py>(
+    py: Python<'py>,
+    path: &str,
+    key: &str,
+    out_path: &str,
+    delimiter: &str,
+    threads: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let delimiter = delimiter_byte(delimiter)?;
+    let threads = if threads == 0 { default_threads() } else { threads };
+    let (path, key, out_path) = (path.to_string(), key.to_string(), out_path.to_string());
+    let rows = py
+        .detach(move || -> Result<u64, String> {
+            let layout = Layout::open_keyed(&path, Some(&key), delimiter, threads)?;
+            sort_layout(&layout, &out_path, threads)
+        })
+        .map_err(PyValueError::new_err)?;
+
+    let result = PyDict::new(py);
+    result.set_item("rows", rows)?;
+    result.set_item("threads", threads)?;
+    Ok(result)
+}
+
 #[pymodule]
 fn sse_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(merge_join, module)?)?;
     module.add_function(wrap_pyfunction!(index_join, module)?)?;
     module.add_function(wrap_pyfunction!(default_threads, module)?)?;
+    module.add_function(wrap_pyfunction!(sort_file, module)?)?;
     module.add_class::<FileQuery>()?;
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

@@ -1,5 +1,5 @@
 """
-Run the File Compare app from a source checkout:  python run_app.py
+Run the app from a source checkout:  python run_app.py
 
 (When the package is installed, use:  python -m streaming_sql_engine.app)
 """

@@ -59,7 +59,7 @@ class JobManager:
     def start(self, spec: Dict[str, Any]) -> Job:
         with self.lock:
             if self.running():
-                raise RuntimeError("A comparison is already running. Stop it before starting another.")
+                raise RuntimeError("A run is already in progress. Stop it before starting another.")
             job_id = uuid.uuid4().hex[:12]
             run_dir = app_dir("runs")
             spec = dict(spec, output=str(run_dir / f"{job_id}.csv"))
@@ -131,6 +131,30 @@ class JobManager:
     def _summarize(self, job: Job, start: Dict[str, Any], last: Dict[str, Any], state: str) -> Dict[str, Any]:
         elapsed = last.get("elapsed", 0) or 0
         probe_rows = last.get("probe_rows", 0)
+        if job.spec.get("kind") == "sql":
+            out = last.get("out", 0)
+            return {
+                "id": job.id,
+                "kind": "sql",
+                "state": state,
+                "started_at": job.started_at,
+                "mode": "sql",
+                "mode_label": "SQL query",
+                "sql": job.spec["sql"],
+                "strategy": job.spec.get("how"),
+                "strategy_label": last.get("how_label") or job.spec.get("how_label") or "SQL engine",
+                "options": job.spec.get("options", {}),
+                "how": last.get("how"),
+                "files": [table["name"] for table in job.spec["tables"]],
+                "elapsed": elapsed,
+                "probe_rows": 0,
+                "build_rows": 0,
+                "joined": out,
+                "out": out,
+                "peak": last.get("peak", 0),
+                "baseline": start.get("baseline", 0),
+                "rows_per_sec": round(out / elapsed) if elapsed else 0,
+            }
         return {
             "id": job.id,
             "state": state,

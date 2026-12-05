@@ -1,5 +1,5 @@
 """
-Start the File Compare app:  python -m streaming_sql_engine.app
+Start the app:  python -m streaming_sql_engine.app
 """
 
 import argparse
@@ -36,7 +36,7 @@ def main() -> None:
 
     port = _free_port(args.port)
     url = f"http://127.0.0.1:{port}"
-    print(f"File Compare is running at {url}  (Ctrl+C to stop)")
+    print(f"The streaming SQL engine app is running at {url}  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(0.8, webbrowser.open, args=(url,)).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

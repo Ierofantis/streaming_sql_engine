@@ -6,6 +6,7 @@ without loading full tables into memory.
 """
 
 from .engine import Engine
+from .core.files import sort_file
 
 # Protocol helpers for easy source creation
 try:
@@ -18,6 +19,7 @@ try:
     )
     __all__ = [
         "Engine",
+        "sort_file",
         "add_protocol_support",
         "wrap_simple_source",
         "create_protocol_source",
@@ -25,7 +27,7 @@ try:
         "register_api_source",
     ]
 except ImportError:
-    __all__ = ["Engine"]
+    __all__ = ["Engine", "sort_file"]
 
 __version__ = "0.3.0"
 

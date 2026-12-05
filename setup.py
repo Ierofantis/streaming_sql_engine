@@ -31,7 +31,8 @@ setup(
     package_dir={"streaming_sql_engine": "."},
     include_package_data=True,
     package_data={"streaming_sql_engine.app": ["static/*"]},
-    entry_points={"console_scripts": ["sse-compare=streaming_sql_engine.app.__main__:main"]},
+    entry_points={"console_scripts": ["sse-app=streaming_sql_engine.app.__main__:main",
+                                      "sse-compare=streaming_sql_engine.app.__main__:main"]},
     exclude_package_data={
         "": ["setup.py", "*.pyc", "__pycache__", "build/*", "dist/*", "*.egg-info/*"],
         "streaming_sql_engine": ["setup.py", "test/*", "test_data/*", "build/*", "dist/*",

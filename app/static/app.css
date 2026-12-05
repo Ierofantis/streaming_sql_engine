@@ -465,3 +465,133 @@ ul { list-style: none; }
 .pair-file { flex: 0 0 52px; width: 52px; padding-left: 8px; font-weight: 600; }
 .legend { flex-wrap: wrap; row-gap: 2px; }
 .tabs { flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- SQL page */
+
+.page-link {
+  margin-left: 12px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+}
+.page-link:hover { background: var(--hover); color: var(--text); }
+
+.layout-sql { grid-template-columns: 448px minmax(0, 1fr); }
+
+.area {
+  display: block;
+  height: auto;
+  min-height: 64px;
+  padding: 7px 8px;
+  line-height: 19px;
+  resize: vertical;
+}
+.area.mono { line-height: 1.55; tab-size: 2; white-space: pre; overflow: auto; }
+
+#tables { display: grid; gap: 14px; }
+#addTable, #askBtn { justify-self: start; }
+.table-name { flex: 0 0 104px; width: 104px; font-weight: 600; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chips:empty { display: none; }
+.chip {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--raised);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.chip:hover { background: var(--hover); border-color: var(--faint); color: var(--text); }
+
+.demo-fold { padding-top: 12px; border-top: 1px solid var(--line); }
+.demo-body { margin-top: 10px; }
+
+.rules summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.rules summary:hover { color: var(--text); }
+.rules ul { display: grid; gap: 6px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.rules code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.query-cell { max-width: 200px; }
+.link-cell {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.link-cell:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 1180px) {
+  .layout-sql { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------- engine options, plan */
+
+.mode-row { margin-top: 8px; align-items: center; }
+.mode-row .label { margin: 0; flex: none; }
+.mode-row .select:not(.grow) { flex: 0 0 132px; width: 132px; }
+
+.sort-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.sort-row[hidden] { display: none; }
+.sort-row .btn { flex: none; }
+.sort-row .meta { margin: 0; }
+
+.check { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--out); cursor: pointer; }
+.check input:disabled, .check input:disabled ~ span { cursor: not-allowed; opacity: 0.55; }
+.check code, .label code, .panel-note code, .options .meta code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.options { display: grid; gap: 14px; }
+.option { display: grid; gap: 5px; }
+.option > .label { margin: 0; }
+.option + .option { padding-top: 14px; border-top: 1px solid var(--line); }
+.option .meta { margin: 0; }
+.thread-row { align-items: center; margin-top: 4px; }
+.thread-row .label { margin: 0; flex: none; }
+.thread-row .input { flex: 0 0 72px; width: 72px; }
+.thread-row .meta { margin: 0; }
+.demo-body .check { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+.starters { display: grid; gap: 6px; }
+.starters .label { margin: 0; }
+.starter-row { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.explain { padding: 14px 16px 18px; }
+.explain .empty { padding: 24px 0; }
+.steps { display: grid; gap: 14px; margin: 0; padding-left: 22px; max-width: 78ch; }
+.steps li::marker { color: var(--faint); font-family: var(--mono); font-size: 12px; }
+.steps strong { font-weight: 600; }
+.steps p { margin: 3px 0 0; color: var(--muted); line-height: 1.55; }
+.code-block {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

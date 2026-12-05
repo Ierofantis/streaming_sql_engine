@@ -67,43 +67,116 @@ for row in engine.query(query):
 
 ---
 
-## File Compare app
+## The app
 
-A local web app on top of the engine: compare two or more large CSV, TSV, JSONL or Excel files by a key and watch the join run live. Nothing is uploaded; it runs on your machine and opens in your browser.
+A local web app that runs the engine on your own files: add CSV, TSV, JSONL or Excel files as tables, write SQL (or ask for it in plain language) and watch the query run. Nothing is uploaded; it runs on your machine and opens in your browser.
 
 ```bash
 pip install "streaming-sql-engine[app]"
-sse-compare                      # or: python -m streaming_sql_engine.app
+sse-app                          # or: python -m streaming_sql_engine.app
 ```
 
 From a source checkout: `python run_app.py`.
 
-![File Compare after a run: totals, join flow, throughput and memory charts, result rows, and the session's runs with Python, Rust and DuckDB side by side](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-runs.png)
+![The app after four runs of one query: Rust, lookup join, MMAP join and merge join side by side](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-sql.png)
 
-While a comparison runs, the counters, charts and result rows update live:
+1. Add your files. Each one becomes a table with a name you choose; its columns appear as buttons that insert `table.column` into the query.
+2. Write the query, start from a ready-made comparison of the first two tables (rows in both, rows only in one of them), or describe what you want in plain language and press "Write the SQL".
+3. The query is checked as you type, with a message that says what to change.
+4. Press Run (Ctrl+Enter). Rows, throughput and memory update live and the result downloads as CSV.
 
-![File Compare during a run](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-running.png)
+Every run goes through the library and nothing else: the tables are registered with `Engine.register_file` or `Engine.register`, and the query runs through `Engine.query`. Each run happens in its own process, so the memory figure is the cost of that run alone.
 
-1. Pick file A and file B (or generate synthetic demo files). "Add another file" adds file C, D and so on, up to twelve.
-2. Confirm the key columns; the app suggests them from column names and sample values.
-3. Choose what to show: rows in all files, rows only in one of them, or matched rows whose values differ.
-4. Press Run. Rows, throughput and memory update live, the generated SQL is shown, and the result downloads as CSV.
+### Every engine option, explained
 
-### More than two files
+![Engine options on the left, the "How it runs" tab on the right](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-options.png)
 
-Every other file is matched against file A on its own key column.
+The "Join algorithm" selector switches the whole query between the engine's joins in one step: Rust hash join, lookup join, merge join, MMAP join or Polars join. Under it, each table has a "Read as" setting, which is how it is registered with the engine, so one query can also mix joins:
 
-- **Rows in all files:** the key is present in every file. The result has the columns of all of them.
-- **Rows only in C** (or any other file): rows of that file whose key is in none of the others.
-- **Matched rows whose values differ:** rows present in every file where a column of A differs from the column you paired it with in another file. Each pair names its file.
+| Read as | Library call | What the engine does with it |
+|---|---|---|
+| File table · Rust hash join | `register_file(name, path)` | Rust reads it directly and joins on every core. Values are text, an empty cell is NULL. |
+| Lookup join · plain source | `register(name, source)` | A Python generator. As the joined table it is loaded into a dictionary (lookup join). |
+| Merge join · file sorted by | `register_file(name, path, ordered_by=column)` | The first table of the query and a joined table, both sorted by their join columns, are walked side by side: nothing is indexed and memory stays flat. In Rust on every core, or in Python with the Rust path off. |
+| MMAP join · file index on disk | `register(name, source, filename=path)` | As the joined table, the file is memory-mapped: only key hashes and byte offsets stay in memory; rows are read from disk. |
 
-The comparison runs as one join per extra file: A with B, the result with C, and so on. The page shows which step is running. Every join strategy works this way except the DuckDB comparison, which is set up for two files.
+The "Engine options" panel holds the arguments of `Engine(...)`:
 
-![Four files compared: values that differ across a catalog, a supplier feed, a warehouse file and a marketplace file](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-four-files.png)
+| Option | Argument | Effect |
+|---|---|---|
+| Rust path | `use_native` | Rust reads, filters and joins file tables on every core, with hash joins or, for sorted files, merge joins. Off: the Python operators run the same query. |
+| Threads | `native_threads` | How many threads the Rust path uses; 0 is every core. |
+| Polars | `use_polars` | Joins and the SELECT list run on Polars in batches. Replaces the Rust path, merge join and MMAP join. |
+| First match only | `first_match_only` | A key that appears several times in the joined table gives one row. |
+| Debug | `debug` | The engine prints every stage; the app shows it in the "Engine log" tab. |
 
-### Join strategies
+A merge join needs both files sorted by their join columns. When a file is not, the check says which row is out of order, and "Sort a copy by this column" under the table writes a sorted copy with `sort_file` (below) and points the table at it.
 
-The "File index in Rust" strategy (files in any order) and the "Merge in Rust" strategies (files already sorted by the key) use an optional native extension that runs on all cores. It reads CSV and TSV. Build it once from a checkout (needs the Rust toolchain):
+Three tabs next to the result explain each run:
+
+- **How it runs** lists the steps the engine will take for this query with these options: which join it picks and why, what is pruned, where the filter runs, and why a query does not reach Rust.
+- **Python code** is the script that does the same run with the library, ready to copy.
+- **Engine log** is the engine's own debug output.
+
+Change one option, run again, and the runs table puts time, throughput and peak memory side by side.
+
+Filter pushdown and column pruning at the source need a source that accepts them (a database or an API registered with `dynamic_where` and `dynamic_columns`). Files do not, so in the app the engine prunes and filters itself.
+
+### Sorting a file for the merge join
+
+`sort_file` writes a copy of a CSV or TSV file ordered by one column, as text, which is the order the merge join compares in. Rows with the same key keep their order, and records are copied as they stand, quoting included.
+
+```python
+from streaming_sql_engine import Engine, sort_file
+
+catalog = sort_file("catalog.csv", "ean")["path"]      # catalog.sorted_by_ean.csv
+feed = sort_file("feed.csv", "barcode")["path"]
+
+engine = Engine()
+engine.register_file("catalog", catalog, ordered_by="ean")
+engine.register_file("feed", feed, ordered_by="barcode")
+
+rows = engine.query("""
+    SELECT c.ean, c.price, f.supplier_price
+    FROM catalog c
+    JOIN feed f ON c.ean = f.barcode
+    WHERE c.price != f.supplier_price
+""")
+```
+
+With the Rust extension the file is memory-mapped and sorted on every core, keeping only the keys in memory (the key plus 32 bytes per row): a 980,000-row, 55 MB file sorts in about a second on a laptop. Without the extension Python sorts the rows in memory.
+
+### Merge join in Rust
+
+When the first table of a query and a joined table are both registered with `ordered_by` on their join columns, the join runs as a merge join. With the Rust extension, each thread takes a range of the first file, finds where that range starts in the joined file with a binary search, and walks the two side by side. No index is built, so memory does not grow with the joined file. Without the extension (or with `use_native=False`) the Python merge join runs and returns the same rows in the same order.
+
+The same join (catalog and supplier feed, rows whose price differs), one fresh process per run, on a laptop with 8 logical cores:
+
+| Rows per file | Join | Time | Peak memory |
+|---|---|---|---|
+| 5,000,000 | Rust merge join | 1.6 to 2.1 s | 58 MB |
+| 5,000,000 | Rust hash join | 1.7 to 1.9 s | 104 MB |
+| 1,000,000 | Rust merge join | 0.4 s | 56 MB |
+| 1,000,000 | Rust hash join | 0.3 s | 65 MB |
+| 1,000,000 | Python merge join | 24.7 s | 54 MB |
+| 1,000,000 | Python lookup join | 25.2 s | 580 MB |
+
+The merge join is about as fast as the hash join and holds no index; the hash join does not need sorted files. A join whose key comes from a later table (`JOIN c ON b.id = c.id`) uses a hash join, because rows only arrive in the order of the first table. Both joins refuse files that turn out not to be sorted instead of returning wrong rows.
+
+### Plain language
+
+Plain language uses the OpenAI API. Put the key in a `.env` file in the folder you start the app from, or set it in the environment:
+
+```
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-5.4-mini   # optional
+```
+
+Only your question and the table and column names are sent. No rows and no file paths leave your machine. The answer is checked against the engine's rules, and a rejected query goes back to the model with the reason, up to three times. Keep `.env` out of version control.
+
+### The Rust extension
+
+The Rust path needs the optional native extension. Build it once from a checkout (needs the Rust toolchain):
 
 ```bash
 pip install maturin
@@ -111,10 +184,6 @@ cd native && maturin develop --release
 ```
 
 How the Rust code works, step by step: [docs/rust-kernels.md](docs/rust-kernels.md).
-
-Each run happens in its own process, so the memory figure is the cost of that run alone. Run the same comparison with the "In-memory hash" strategy to see the difference against the default file index join.
-
-"DuckDB (for comparison)" runs the same comparison in DuckDB if it is installed (`pip install duckdb`), so you can put its time and memory next to the engine's own in the runs table.
 
 ---
 

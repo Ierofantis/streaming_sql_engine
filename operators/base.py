@@ -440,7 +440,8 @@ class MergeJoinIterator:
         join_type,
         right_table,
         right_alias,
-        debug=False
+        debug=False,
+        first_match_only=False
     ):
         self.left_source = left_source
         self.right_source_fn = right_source_fn
@@ -450,6 +451,7 @@ class MergeJoinIterator:
         self.right_table = right_table
         self.right_alias = right_alias or right_table
         self.debug = debug
+        self.first_match_only = first_match_only
 
         self.right_iterator = iter(self.right_source_fn())
         self._join_count = 0
@@ -479,18 +481,41 @@ class MergeJoinIterator:
         group = []          # right rows whose key equals group_key
         group_key = None
         have_group = False
+        last_right = None   # the last right key read, to notice an unsorted input
 
         for left_row in self.left_source:
             key = key_of(left_row, left_key)
+            if key is None:
+                # NULL matches nothing, as in the other joins.
+                if keep_unmatched:
+                    yield left_row.copy()
+                continue
 
             if not have_group or key != group_key:
+                if have_group and key < group_key:
+                    raise ValueError(
+                        f"The left side of the merge join on {left_key} is not sorted: "
+                        f"'{key}' comes after '{group_key}'. A merge join needs sorted inputs."
+                    )
                 # Move the right side up to this key and collect its group.
-                while right_row is not None and key_of(right_row, right_key) < key:
-                    right_row = self._next_right()
+                # A NULL key on the right matches nothing and sorts first.
                 group = []
-                while right_row is not None and key_of(right_row, right_key) == key:
-                    group.append(right_row)
+                while right_row is not None:
+                    other = key_of(right_row, right_key)
+                    if other is not None:
+                        if last_right is not None and other < last_right:
+                            raise ValueError(
+                                f"Table '{self.right_table}' is not sorted by its join column: "
+                                f"'{other}' comes after '{last_right}'. A merge join needs sorted inputs."
+                            )
+                        last_right = other
+                        if other == key:
+                            group.append(right_row)
+                        elif not other < key:
+                            break
                     right_row = self._next_right()
+                if self.first_match_only:
+                    del group[1:]
                 group_key = key
                 have_group = True
 

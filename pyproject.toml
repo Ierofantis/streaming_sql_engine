@@ -58,6 +58,7 @@ all = [
 ]
 
 [project.scripts]
+sse-app = "streaming_sql_engine.app.__main__:main"
 sse-compare = "streaming_sql_engine.app.__main__:main"
 
 [project.urls]

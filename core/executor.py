@@ -235,7 +235,8 @@ def execute_plan(
             optimized_right_source_fn=optimized_right_source_fn,  # Pass optimized source
             debug=debug,
             use_polars=use_polars,  # Pass Polars flag
-            first_match_only=first_match_only  # Pass first-match-only flag
+            first_match_only=first_match_only,  # Pass first-match-only flag
+            aliases=plan_aliases(plan)
         )
     
     # Update plan.where_expr to only include clauses not pushed to sources
@@ -382,7 +383,8 @@ def _build_join_iterator(
     optimized_right_source_fn=None,
     debug=False,
     use_polars=False,
-    first_match_only=False
+    first_match_only=False,
+    aliases=None
 ):
     """
     Build appropriate join iterator based on source capabilities.
@@ -402,30 +404,17 @@ def _build_join_iterator(
     # For database sources, this would be handled at source creation
     # For other sources, LookupJoinIterator will handle it via ScanIterator
     
-    # Check if both sides are ordered by join keys
-    # Extract left table name to check its metadata
-    left_table_name = _extract_table_from_key(join_info.left_key)
+    left_table_name = _table_of_key(join_info.left_key, aliases)
     left_metadata = source_metadata.get(left_table_name, {}) if left_table_name else {}
     left_ordered_by = left_metadata.get("ordered_by")
     right_ordered_by = right_metadata.get("ordered_by")
-    
-    # Extract column names from join keys
     left_join_column = _extract_column_from_key(join_info.left_key)
     right_join_column = _extract_column_from_key(join_info.right_key)
-    
-    # For merge join, we need BOTH sides sorted on their respective join keys
-    # Merge join REQUIRES sorted data - if data isn't sorted, it produces incorrect results
-    # Only use merge join when:
-    # 1. Explicitly told both sides are sorted (via ordered_by metadata)
-    # 2. NOT using Polars (Polars is faster for unsorted data, merge join only for sorted)
-    use_merge_join = (
-        not use_polars and  # Don't use merge join if Polars is explicitly requested
-        left_ordered_by is not None and
-        left_ordered_by == left_join_column and
-        right_ordered_by is not None and
-        right_ordered_by == right_join_column
-    )
-    
+
+    # Merge join needs BOTH sides sorted by their join keys; on unsorted data
+    # it returns wrong rows, so it is used only when both are declared sorted.
+    use_merge_join = choose_join(join_info, source_metadata, use_polars, aliases) == "merge"
+
     if use_merge_join:
         if debug:
             iterator_type = "MERGE JOIN"
@@ -440,7 +429,8 @@ def _build_join_iterator(
             join_info.join_type,
             join_info.table,
             join_info.alias,
-            debug=debug
+            debug=debug,
+            first_match_only=first_match_only
         )
     else:
         # When use_polars=True is explicitly set, prioritize Polars over mmap
@@ -559,6 +549,51 @@ def _build_join_iterator(
             debug=debug,
             first_match_only=first_match_only
         )
+
+
+def plan_aliases(plan):
+    """Map every alias of a plan (or the table name, without one) to its table."""
+    aliases = {plan.root_alias or plan.root_table: plan.root_table}
+    for join in plan.joins:
+        aliases[join.alias or join.table] = join.table
+    return aliases
+
+
+def _table_of_key(key, aliases=None):
+    """The registered table behind a key like 'alias.column'."""
+    name = _extract_table_from_key(key)
+    return (aliases or {}).get(name, name)
+
+
+def choose_join(join_info, source_metadata, use_polars=False, aliases=None):
+    """
+    Which join the engine uses for one JOIN of a plan.
+
+    Returns "merge", "mmap", "polars" or "lookup". "polars" still falls back
+    to the lookup join when the joined table is small (under 10,000 rows) or
+    Polars fails; "mmap" falls back the same way when the file cannot be indexed.
+    """
+    left_metadata = source_metadata.get(_table_of_key(join_info.left_key, aliases), {})
+    right_metadata = source_metadata.get(join_info.table, {})
+    left_sorted = left_metadata.get("ordered_by")
+    right_sorted = right_metadata.get("ordered_by")
+    # Rows reach a join in the order of the query's first table, so only a
+    # key of that table is known to arrive sorted.
+    from_first_table = not aliases or _extract_table_from_key(join_info.left_key) == next(iter(aliases))
+    if (
+        not use_polars
+        and from_first_table
+        and left_sorted is not None
+        and left_sorted == _extract_column_from_key(join_info.left_key)
+        and right_sorted is not None
+        and right_sorted == _extract_column_from_key(join_info.right_key)
+    ):
+        return "merge"
+    if MMAP_AVAILABLE and right_metadata.get("filename") and not use_polars:
+        return "mmap"
+    if use_polars and POLARS_AVAILABLE:
+        return "polars"
+    return "lookup"
 
 
 def _extract_table_from_key(key):

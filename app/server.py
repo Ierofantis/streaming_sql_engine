@@ -1,5 +1,5 @@
 """
-Local HTTP server for the File Compare app.
+Local HTTP server for the app: SQL over files, run by the streaming SQL engine.
 """
 
 import json
@@ -15,15 +15,13 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import ask
 from .demo import generate_demo
 from .jobs import JobManager
-from .sources import inspect_file, suggest_mapping
-from .worker import LETTERS, build_query, plan_chain
+from .sqlrun import MAX_TABLES, TABLE_MODES, TABLE_NAME, QueryError, check_query
+from .sources import app_dir, inspect_file
 
 STATIC = Path(__file__).parent / "static"
-MODES = {"matches", "only", "only_a", "only_b", "differ"}
-MAX_FILES = 12
-STRATEGIES = {"index", "index_rust", "memory", "merge", "merge_rust", "merge_rust_1", "duckdb"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 jobs = JobManager()
@@ -57,42 +55,24 @@ async def local_only(request: Request, call_next):
         origin_host = origin.split("://", 1)[-1].rsplit(":", 1)[0]
         if origin_host not in LOCAL_HOSTS:
             return JSONResponse({"detail": "Cross-site requests are not allowed."}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"  # a page from an older version must not keep its script
+    return response
 
 
 class PathBody(BaseModel):
     path: str
 
 
-class SuggestBody(BaseModel):
-    a: str
-    b: str
+class SortBody(BaseModel):
+    path: str
+    column: str
 
 
 class DemoBody(BaseModel):
     rows: int = 200_000
     sorted: bool = False
-
-
-class SideBody(BaseModel):
-    path: str
-    key: str
-
-
-class PairBody(BaseModel):
-    a: str            # column of file A
-    b: str            # column of the other file
-    file: int = 1     # which other file: 1 is B, 2 is C, ...
-
-
-class JobBody(BaseModel):
-    files: List[SideBody] = []      # two or more files; the first is file A
-    a: Optional[SideBody] = None    # the two-file form, kept for older callers
-    b: Optional[SideBody] = None
-    mode: str                       # matches, only (with target), differ
-    target: int = 0                 # for "only": the file whose unmatched rows are shown
-    strategy: str = "index"
-    pairs: List[PairBody] = []
 
 
 def _info(path: str) -> Dict[str, Any]:
@@ -115,18 +95,13 @@ def api_inspect(body: PathBody):
     return _public(_info(body.path))
 
 
-@app.post("/api/suggest")
-def api_suggest(body: SuggestBody):
-    return suggest_mapping(_files.get(body.a) or _info(body.a), _files.get(body.b) or _info(body.b))
-
-
 @app.post("/api/pick")
 def api_pick():
     """Open the operating system's file dialog on this machine and return the chosen path."""
     script = (
         "import tkinter, tkinter.filedialog as fd\n"
         "root = tkinter.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
-        "print(fd.askopenfilename(title='Choose a file to compare', filetypes=["
+        "print(fd.askopenfilename(title='Choose a file', filetypes=["
         "('Data files', '*.csv *.tsv *.txt *.jsonl *.ndjson *.xlsx *.xlsm'), ('All files', '*.*')]))\n"
     )
     try:
@@ -138,90 +113,33 @@ def api_pick():
     return {"path": result.stdout.strip()}
 
 
+@app.post("/api/sort")
+def api_sort(body: SortBody):
+    """Write a copy of a file sorted by one column (the library's sort_file) and describe it."""
+    from ..core.files import sort_file
+
+    info = _files.get(body.path) or _info(body.path)
+    if info["format"] == "jsonl":
+        raise HTTPException(status_code=400, detail="Sorting is available for CSV, TSV and Excel files, not JSONL.")
+    if body.column not in info["columns"]:
+        raise HTTPException(status_code=400, detail=f"The file has no column '{body.column}'.")
+    source = Path(info["data_path"])
+    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in body.column)
+    target = app_dir("sorted") / f"{source.stem}.sorted_by_{safe}{source.suffix or '.csv'}"
+    started = time.perf_counter()
+    try:
+        done = sort_file(str(source), body.column, str(target), info["delimiter"])
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"path": done["path"], "rows": done["rows"], "engine": done["engine"],
+            "seconds": round(time.perf_counter() - started, 2), "info": _public(_info(done["path"]))}
+
+
 @app.post("/api/demo")
 def api_demo(body: DemoBody):
     if not 1_000 <= body.rows <= 20_000_000:
         raise HTTPException(status_code=400, detail="Choose between 1,000 and 20,000,000 rows.")
     return generate_demo(body.rows, body.sorted)
-
-
-def _spec(body: JobBody) -> Dict[str, Any]:
-    """Validate a comparison request against the inspected files."""
-    if body.mode not in MODES:
-        raise HTTPException(status_code=400, detail=f"Unknown comparison: {body.mode}")
-    if body.strategy not in STRATEGIES:
-        raise HTTPException(status_code=400, detail=f"Unknown join strategy: {body.strategy}")
-    sides = body.files or [side for side in (body.a, body.b) if side]
-    if len(sides) < 2:
-        raise HTTPException(status_code=400, detail="Choose at least two files to compare.")
-    if len(sides) > MAX_FILES:
-        raise HTTPException(status_code=400, detail=f"Compare at most {MAX_FILES} files at a time.")
-
-    mode, target = body.mode, body.target
-    if mode in ("only_a", "only_b"):
-        mode, target = "only", 0 if mode == "only_a" else 1
-    if mode == "only" and not 0 <= target < len(sides):
-        raise HTTPException(status_code=400, detail="Choose which file's unmatched rows to show.")
-
-    files = []
-    for position, value in enumerate(sides):
-        info = _files.get(value.path) or _info(value.path)
-        if value.key not in info["columns"]:
-            raise HTTPException(status_code=400,
-                                detail=f"File {LETTERS[position]} has no column named '{value.key}'.")
-        files.append({"path": info["path"], "data_path": info["data_path"],
-                      "key": value.key, "columns": info["columns"]})
-
-    pairs = []
-    if mode == "differ":
-        if not body.pairs:
-            raise HTTPException(status_code=400, detail="Add at least one pair of columns to compare.")
-        for pair in body.pairs:
-            if not 1 <= pair.file < len(files):
-                raise HTTPException(status_code=400, detail="A column pair names a file that is not in the comparison.")
-            if pair.a not in files[0]["columns"] or pair.b not in files[pair.file]["columns"]:
-                raise HTTPException(status_code=400, detail=f"Unknown column in pair {pair.a} / {pair.b}.")
-            pairs.append({"a": pair.a, "file": pair.file, "b": pair.b})
-
-    if mode == "matches":
-        label = "Rows in both files" if len(files) == 2 else f"Rows in all {len(files)} files"
-    elif mode == "only":
-        label = f"Rows only in {LETTERS[target]}"
-    else:
-        label = "Values that differ"
-
-    if len(files) == 2:
-        return {
-            "mode": {0: "only_a", 1: "only_b"}[target] if mode == "only" else mode,
-            "mode_label": label, "strategy": body.strategy,
-            "a": files[0], "b": files[1],
-            "pairs": [{"a": p["a"], "b": p["b"]} for p in pairs],
-        }
-    if body.strategy == "duckdb":
-        raise HTTPException(status_code=400,
-                            detail="The DuckDB comparison is set up for two files. Choose another join strategy.")
-    return {"mode": mode, "mode_label": label, "target": target, "strategy": body.strategy,
-            "files": files, "pairs": pairs}
-
-
-@app.post("/api/sql")
-def api_sql(body: JobBody):
-    """The SQL a run with these settings will execute."""
-    spec = _spec(body)
-    if "files" in spec:
-        plan = plan_chain(spec)
-        return {"sql": plan["sql"], "columns": plan["columns"]}
-    return build_query(spec)
-
-
-@app.post("/api/jobs")
-def api_start(body: JobBody):
-    spec = _spec(body)
-    try:
-        job = jobs.start(spec)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    return {"id": job.id}
 
 
 def _job(job_id: str):
@@ -271,13 +189,119 @@ def api_download(job_id: str):
     output = Path(job.spec["output"])
     if not output.exists():
         raise HTTPException(status_code=404, detail="This run has no result file.")
-    return FileResponse(output, media_type="text/csv", filename=f"compare-{job.spec['mode']}-{job.id}.csv")
+    return FileResponse(output, media_type="text/csv", filename=f"query-{job.id}.csv")
 
 
 @app.get("/api/runs")
 def api_runs():
     running = jobs.running()
     return {"runs": jobs.history, "running": running.id if running else None}
+
+
+# ------------------------------------------------------------------ SQL page
+
+class TableBody(BaseModel):
+    name: str
+    path: str
+    mode: str = "file"        # file, memory, sorted or index: how the table is registered
+    sorted_by: str = ""       # for "sorted": the column the file is sorted by
+
+
+class OptionsBody(BaseModel):
+    native: bool = True             # Engine(use_native=...)
+    threads: int = 0                # engine.native_threads; 0 is every core
+    polars: bool = False            # Engine(use_polars=...)
+    first_match_only: bool = False  # Engine(first_match_only=...)
+    debug: bool = False             # Engine(debug=...)
+
+
+class QueryBody(BaseModel):
+    tables: List[TableBody]
+    sql: str = ""
+    options: OptionsBody = OptionsBody()
+    question: str = ""
+
+
+def _tables(body: QueryBody) -> List[Dict[str, Any]]:
+    """The page's tables, checked against the files on disk."""
+    if not body.tables:
+        raise HTTPException(status_code=400, detail="Add at least one table.")
+    if len(body.tables) > MAX_TABLES:
+        raise HTTPException(status_code=400, detail=f"Use at most {MAX_TABLES} tables.")
+    tables, seen = [], set()
+    for table in body.tables:
+        name = table.name.strip()
+        if not TABLE_NAME.match(name):
+            raise HTTPException(status_code=400,
+                                detail=f"'{name}' cannot be a table name. Use letters, digits and _, "
+                                       "starting with a letter.")
+        if name.lower() in seen:
+            raise HTTPException(status_code=400, detail=f"Two tables are named '{name}'.")
+        seen.add(name.lower())
+        if table.mode not in TABLE_MODES:
+            raise HTTPException(status_code=400, detail=f"Unknown way to read a table: {table.mode}")
+        info = _files.get(table.path) or _info(table.path)
+        tables.append({"name": name, "path": info["path"], "data_path": info["data_path"],
+                       "format": info["format"], "delimiter": info["delimiter"], "columns": info["columns"],
+                       "mode": table.mode, "sorted_by": table.sorted_by})
+    return tables
+
+
+def _check(sql: str, tables: List[Dict[str, Any]], options: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return check_query(sql, tables, options)
+    except (QueryError, OSError) as exc:
+        raise QueryError(str(exc)) from None
+
+
+@app.get("/api/query/config")
+def api_query_config():
+    """What this installation can do: the Rust extension, Polars, cores and the OpenAI key."""
+    import importlib.util
+    import os
+
+    from ..engine import Engine
+    return {"native": Engine.native_available(), "polars": importlib.util.find_spec("polars") is not None,
+            "cores": os.cpu_count() or 1, "ask": ask.settings()}
+
+
+@app.post("/api/query/check")
+def api_query_check(body: QueryBody):
+    tables = _tables(body)
+    try:
+        return {"ok": True, **_check(body.sql, tables, body.options.model_dump())}
+    except QueryError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/query/ask")
+def api_query_ask(body: QueryBody):
+    """Write SQL for a question in plain language. Sends table and column names to OpenAI, no rows."""
+    tables = _tables(body)
+    if not body.question.strip():
+        raise HTTPException(status_code=400, detail="Describe what you want to see.")
+    options = body.options.model_dump()
+    try:
+        return ask.write_sql(body.question, tables, lambda sql: _check(sql, tables, options))
+    except ask.AskError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/query/run")
+def api_query_run(body: QueryBody):
+    tables = _tables(body)
+    options = body.options.model_dump()
+    try:
+        checked = _check(body.sql, tables, options)
+    except QueryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    spec = {"kind": "sql", "sql": body.sql.strip(), "tables": tables, "options": options,
+            "columns": checked["columns"], "how": checked["how"], "how_label": checked["how_label"]}
+    try:
+        job = jobs.start(spec)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"id": job.id}
 
 
 @app.get("/")

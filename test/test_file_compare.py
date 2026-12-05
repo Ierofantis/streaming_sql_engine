@@ -440,41 +440,6 @@ def test_more_than_two_files_are_compared_in_steps(tmp_path):
             assert not list(tmp_path.glob("*.step*")), "an intermediate file was left behind"
 
 
-def test_app_accepts_two_or_more_files(tmp_path):
-    """The request for two files still produces the two-file run; three produce a plan in steps."""
-    server = importlib.import_module(f"{_PKG}.app.server")
-    paths = [
-        _write(tmp_path / "a.csv", "ean,price\n1,10\n2,20\n"),
-        _write(tmp_path / "b.csv", "barcode,cost\n1,10\n2,25\n"),
-        _write(tmp_path / "c.csv", "code,rrp\n1,10\n3,30\n"),
-    ]
-    sides = [server.SideBody(path=p, key=k) for p, k in zip(paths, ["ean", "barcode", "code"])]
-
-    two = server._spec(server.JobBody(files=sides[:2], mode="only", target=1))
-    assert two["mode"] == "only_b" and "files" not in two and two["mode_label"] == "Rows only in B"
-    legacy = server._spec(server.JobBody(a=sides[0], b=sides[1], mode="only_a"))
-    assert legacy["mode"] == "only_a" and legacy["a"]["key"] == "ean"
-
-    three = server._spec(server.JobBody(files=sides, mode="differ",
-                                        pairs=[server.PairBody(a="price", file=2, b="rrp")]))
-    assert three["mode_label"] == "Values that differ" and len(three["files"]) == 3
-    sql = server.api_sql(server.JobBody(files=sides, mode="only", target=2))["sql"]
-    assert "FROM c" in sql and sql.count("LEFT JOIN") == 2 and sql.count("IS NULL") == 2
-
-    for body, fragment in [
-        (dict(files=sides[:1], mode="matches"), "at least two"),
-        (dict(files=sides, mode="matches", strategy="duckdb"), "two files"),
-        (dict(files=sides, mode="only", target=5), "which file"),
-        (dict(files=sides, mode="differ", pairs=[server.PairBody(a="price", file=3, b="rrp")]), "not in the comparison"),
-    ]:
-        try:
-            server._spec(server.JobBody(**body))
-        except server.HTTPException as exc:
-            assert fragment in exc.detail, exc.detail
-        else:
-            raise AssertionError(f"accepted: {body}")
-
-
 if __name__ == "__main__":
     import tempfile
 

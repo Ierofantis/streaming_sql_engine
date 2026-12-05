@@ -582,7 +582,10 @@ def run(spec: Dict[str, Any], out) -> None:
         out.write(json.dumps(message, ensure_ascii=False) + "\n")
         out.flush()
 
-    if len(spec.get("files", [])) > 2:
+    if spec.get("kind") == "sql":
+        from .sqlrun import run_query
+        run_query(spec, emit)
+    elif len(spec.get("files", [])) > 2:
         if spec["strategy"] == "duckdb":
             raise ValueError("The DuckDB comparison is set up for two files. Choose another join strategy.")
         _run_chain(spec, emit)

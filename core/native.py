@@ -158,19 +158,15 @@ def _batches(query):
         query.close()
 
 
-def execute_native(plan, source_metadata, first_match_only=False, debug=False, threads=0):
+def plan_native(plan, source_metadata):
     """
-    Run the plan through the Rust extension.
+    Work out how the Rust extension would run the plan, without running it.
 
-    Returns (rows, how) where rows is an iterator of result dictionaries and
-    how is "native" (Rust produced the final rows) or "native+python" (Python
-    finished the filtering or the projection), or None when the plan has to
-    run on the Python operators.
+    Returns None when the plan has to run on the Python operators, else a
+    dictionary with the arguments for FileQuery ("tables", "joins",
+    "filters", "output"), the conditions left for Python ("leftover") and
+    "finish_in_python".
     """
-    extension = load_extension()
-    if extension is None:
-        return None
-
     names = [plan.root_table] + [join.table for join in plan.joins]
     aliases = [plan.root_alias or plan.root_table] + [join.alias or join.table for join in plan.joins]
     files = [(source_metadata.get(name) or {}).get("file") for name in names]
@@ -183,6 +179,8 @@ def execute_native(plan, source_metadata, first_match_only=False, debug=False, t
     # Python join expects, and both key columns must exist.
     tables = [(files[0]["path"], files[0]["delimiter"], None)]
     joins = []
+    merge = []
+    sorted_by = [(source_metadata.get(name) or {}).get("ordered_by") for name in names]
     for number, join in enumerate(plan.joins, 1):
         if join.join_type not in ("INNER", "LEFT") or "." not in join.left_key:
             return None
@@ -195,6 +193,10 @@ def execute_native(plan, source_metadata, first_match_only=False, debug=False, t
             return None
         tables.append((files[number]["path"], files[number]["delimiter"], right_column))
         joins.append((left_table, left_column, join.join_type == "LEFT"))
+        # Both files sorted by the join key, and the key comes from the first
+        # table (whose order the rows keep): no index is needed.
+        merge.append(left_table == 0 and sorted_by[0] is not None and sorted_by[0] == left_column
+                     and sorted_by[number] is not None and sorted_by[number] == right_column)
 
     # WHERE: each AND-ed condition runs in Rust if it can, else in Python.
     filters, leftover = [], []
@@ -225,17 +227,54 @@ def execute_native(plan, source_metadata, first_match_only=False, debug=False, t
                 if not wanted or column in wanted:
                     output.append((f"{aliases[number]}.{column}", number, column))
 
+    return {
+        "tables": tables,
+        "joins": joins,
+        "merge": merge,
+        "filters": filters,
+        "output": output,
+        "leftover": leftover,
+        "finish_in_python": finish_in_python,
+    }
+
+
+def execute_native(plan, source_metadata, first_match_only=False, debug=False, threads=0):
+    """
+    Run the plan through the Rust extension.
+
+    Returns (rows, how) where rows is an iterator of result dictionaries and
+    how is "native" (Rust produced the final rows) or "native+python" (Python
+    finished the filtering or the projection), or None when the plan has to
+    run on the Python operators.
+    """
+    extension = load_extension()
+    if extension is None:
+        return None
+    native = plan_native(plan, source_metadata)
+    if native is None:
+        return None
+    joins, filters, leftover = native["joins"], native["filters"], native["leftover"]
+    finish_in_python = native["finish_in_python"]
+
+    options = {}
+    if any(native["merge"]):
+        if not hasattr(extension, "sort_file"):
+            return None  # an older build of the extension: the Python merge join runs
+        options["merge"] = native["merge"]
     query = extension.FileQuery(
-        tables,
+        native["tables"],
         joins,
         filters,
-        output,
+        native["output"],
         first_match_only=first_match_only,
         omit_missing=finish_in_python,
         threads=threads,
+        **options,
     )
     if debug:
-        print(f"  [NATIVE] Rust runs the scan and {len(joins)} join(s) on {query.threads} thread(s); "
+        merged = getattr(query, "merge_joins", 0)
+        print(f"  [NATIVE] Rust runs the scan and {len(joins)} join(s) on {query.threads} thread(s) "
+              f"({merged} merge, {len(joins) - merged} hash); "
               f"{len(filters)} condition(s) in Rust, {len(leftover)} in Python")
 
     rows = _batches(query)
