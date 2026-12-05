@@ -108,11 +108,16 @@ def _extract_columns_from_expr(expr, required_columns: Dict[str, Set[str]],
     elif isinstance(expr, exp.In):
         # IN clause
         _extract_columns_from_expr(expr.this, required_columns, table_aliases)
+        for e in expr.expressions:
+            _extract_columns_from_expr(e, required_columns, table_aliases)
         if isinstance(expr.expression, exp.Tuple):
             for e in expr.expression.expressions:
                 _extract_columns_from_expr(e, required_columns, table_aliases)
     
-    # Literals and other expressions don't reference columns
+    elif isinstance(expr, exp.Expression):
+        # Arithmetic, unary minus and anything else: keep every column inside
+        for column in expr.find_all(exp.Column):
+            _extract_columns_from_expr(column, required_columns, table_aliases)
 
 
 def _find_table_by_alias(alias: str, table_aliases: Dict[str, str]) -> Optional[str]:
@@ -251,9 +256,15 @@ def _extract_table_aliases_from_expr(expr, aliases: Set[str]):
     
     elif isinstance(expr, exp.In):
         _extract_table_aliases_from_expr(expr.this, aliases)
+        for e in expr.expressions:
+            _extract_table_aliases_from_expr(e, aliases)
         if isinstance(expr.expression, exp.Tuple):
             for e in expr.expression.expressions:
                 _extract_table_aliases_from_expr(e, aliases)
+    
+    elif isinstance(expr, exp.Expression):
+        for column in expr.find_all(exp.Column):
+            _extract_table_aliases_from_expr(column, aliases)
 
 
 def _combine_expressions(expressions: list, operator_class) -> Optional[exp.Expression]:

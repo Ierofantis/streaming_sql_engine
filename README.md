@@ -118,6 +118,68 @@ Each run happens in its own process, so the memory figure is the cost of that ru
 
 ---
 
+## CSV files at Rust speed
+
+Register a CSV or TSV file by its path and query it with the same SQL. When every table of a query is such a file and the Rust extension is installed, Rust reads the files, filters and joins on every core, and hands the rows to Python in batches:
+
+```python
+from streaming_sql_engine import Engine
+
+engine = Engine()
+engine.register_file("orders", "orders.csv")
+engine.register_file("stock", "stock.csv")
+
+rows = engine.query("""
+    SELECT o.id, o.sku, s.qty
+    FROM orders o
+    JOIN stock s ON o.sku = s.sku
+    WHERE o.price > 100 AND s.qty < 5
+""")
+for row in rows:
+    print(row)                 # {'id': '17', 'sku': 'A-204', 'qty': '3'}
+
+print(engine.last_execution)   # "native": Rust produced the rows
+```
+
+`engine.query()` still returns an iterator of dictionaries, in the order of the first file. Nothing else in your code changes.
+
+**Without the extension the same query runs on the Python operators and returns the same rows.** `Engine.native_available()` tells you which one you have, and `Engine(use_native=False)` keeps a query in Python. The extension is built from a checkout:
+
+```bash
+pip install maturin
+cd native && maturin develop --release
+```
+
+How a file table reads its content:
+
+- Every value is text, exactly as written in the file. An empty cell is `None`.
+- Compared with a number, a cell is read as a number: `WHERE o.price > 100` works, and `'abc' > 100` drops the row.
+- Compared with a quoted value or with another column, cells compare as text: `'10' < '9'`.
+- A row with an empty join key matches nothing. A `LEFT JOIN` keeps it.
+
+What runs where:
+
+| Part of the query | Runs in |
+|---|---|
+| Reading the files, `JOIN` and `LEFT JOIN` on one key | Rust |
+| `WHERE` with `=`, `!=`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `IN`, `IS NULL` | Rust |
+| A `WHERE` condition with arithmetic (`o.qty + 1 > 2`) | Python, on the rows Rust returns |
+| A `SELECT` with expressions (`o.price * 2 AS double`) | Python, on the rows Rust returns |
+| A query that mixes a file table with any other source | Python |
+
+`engine.last_execution` is `"native"`, `"native+python"` or `"python"` after each query.
+
+Limits to know:
+
+- **CSV and TSV only.** For Excel, convert the sheet to CSV first; JSONL goes through `register()`.
+- **Arithmetic needs numbers.** File values are text, so `o.price * 2` does not multiply. Convert in your own source function if you need that.
+- **The files stay open while a query is being read.** On Windows, finish or `close()` the result before deleting an input file.
+- **Indexes are rebuilt for every query**, about 10 bytes of memory per row of each joined file.
+
+How the Rust side works: [docs/rust-kernels.md](docs/rust-kernels.md#13-running-sql-filequery).
+
+---
+
 ## Benchmark: Python, Rust and DuckDB
 
 The job: read two CSV files of 5 million rows, join them on a key, write the result (4.8 million rows) as CSV.
@@ -162,6 +224,27 @@ python benchmarks/bench_vs_duckdb.py --rows 5000000 --python --shapes shuffled,s
 ```
 
 Full reports: [Rust and DuckDB](benchmarks/results/rust-vs-duckdb-5m.md), [with the Python joins](benchmarks/results/python-rust-duckdb-5m.md).
+
+### SQL queries over file tables
+
+The same two files of 5 million rows (503 MB), queried through `Engine.query()` after `register_file`. Every result row reaches Python as a dictionary. The only difference between the two columns is whether the Rust extension runs the query:
+
+| Query | Rows returned | Python | Rust | Faster | Python memory | Rust memory |
+|---|---:|---:|---:|---:|---:|---:|
+| Join, every row returned | 4,800,000 | 63.6 s | 4.4 s | 14x | 2,952 MB | 164 MB |
+| Join with a filter on each file | 128,506 | 72.2 s | 1.0 s | 71x | 3,102 MB | 105 MB |
+| Rows of A with no match in B | 200,000 | 53.0 s | 1.3 s | 42x | 2,055 MB | 106 MB |
+| One file, filter only | 2,349,377 | 39.7 s | 1.7 s | 24x | 55 MB | 79 MB |
+
+- Rust: median of 5 runs. Python: one run each. Both returned the same number of rows and the same checksum over a sample of them.
+- The fewer rows a query returns, the larger the gain: building the Python dictionaries is the part Rust cannot speed up.
+- Same machine and method as above.
+
+```bash
+python benchmarks/bench_query.py --rows 5000000 --repeats 5
+```
+
+Full report: [queries, Rust against Python](benchmarks/results/query-rust-vs-python-5m.md).
 
 ---
 
@@ -326,6 +409,12 @@ def csv_suppliers():
             yield row  # DictReader yields dictionaries
 
 engine.register("suppliers", csv_suppliers)
+```
+
+Or register the file by its path. Values are then text, empty cells are `None`, and a query over such files alone can run in Rust (see [CSV files at Rust speed](#csv-files-at-rust-speed)):
+
+```python
+engine.register_file("suppliers", "suppliers.csv")
 ```
 
 ### JSONL Files

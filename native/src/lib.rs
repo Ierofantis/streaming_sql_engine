@@ -11,6 +11,11 @@
 //! and the buffers are written in key order, so the result is byte-for-byte
 //! the same as with one thread. A bounded window of ranges is in flight at a
 //! time, so memory still does not grow with file size.
+//!
+//! `index_join` joins two files in any order through an index of one of them.
+//!
+//! `FileQuery` runs the scan, filter and join part of a SQL query over
+//! delimited files and hands the result rows to Python in batches.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -18,14 +23,15 @@ use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use csv::{ByteRecord, ReaderBuilder, Terminator, WriterBuilder};
 use memmap2::Mmap;
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyList, PyNone, PyString};
 
 const IO_BUFFER: usize = 1 << 20;
 const SAMPLE_CELL_CHARS: usize = 160;
@@ -527,12 +533,20 @@ struct Layout {
     /// Why record starts cannot be found from an arbitrary offset, if they cannot.
     /// Such a file is still read correctly front to back.
     unsplittable: Option<String>,
+    /// Compare keys byte for byte instead of trimmed. Set for SQL queries,
+    /// where a join matches exactly what the engine's Python join matches.
+    exact: bool,
 }
 
 impl Layout {
     /// Map the file and check that record starts can be found from any offset.
     /// Err carries the reason the parallel path cannot be used.
     fn open(path: &str, key_name: &str, delimiter: u8, threads: usize) -> Result<Layout, String> {
+        Layout::open_keyed(path, Some(key_name), delimiter, threads)
+    }
+
+    /// As `open`; a file that is only streamed needs no key column.
+    fn open_keyed(path: &str, key_name: Option<&str>, delimiter: u8, threads: usize) -> Result<Layout, String> {
         let file = File::open(path).map_err(|e| format!("Cannot open {path}: {e}"))?;
         // SAFETY: the file is opened read-only and only read through the map.
         let data = unsafe { Mmap::map(&file) }.map_err(|e| format!("Cannot map {path}: {e}"))?;
@@ -541,7 +555,10 @@ impl Layout {
             let columns = header_columns(&mut reader, path)?;
             (columns, reader.position().byte() as usize)
         };
-        let key_index = key_position(&columns, key_name, path)?;
+        let key_index = match key_name {
+            Some(name) => key_position(&columns, name, path)?,
+            None => 0,
+        };
 
         let mut layout = Layout {
             data,
@@ -552,6 +569,7 @@ impl Layout {
             has_quotes: false,
             inside: Vec::new(),
             unsplittable: None,
+            exact: false,
         };
         layout.scan_quotes(threads)?;
         Ok(layout)
@@ -631,6 +649,17 @@ impl Layout {
         self.inside = inside;
         self.unsplittable = problem.map(str::to_string);
         Ok(())
+    }
+
+    /// The key of a record of this file, as it is compared.
+    #[inline]
+    fn key_of<'r>(&self, record: &'r ByteRecord) -> &'r [u8] {
+        let value = record.get(self.key_index).unwrap_or(b"");
+        if self.exact {
+            value
+        } else {
+            value.trim_ascii()
+        }
     }
 
     /// The first record start at or after `offset`.
@@ -1099,7 +1128,7 @@ fn build_index(
                     Ok(true) => {}
                     _ => break,
                 }
-                let key = record.get(layout.key_index).unwrap_or(b"").trim_ascii();
+                let key = layout.key_of(&record);
                 if key.is_empty() {
                     continue;
                 }
@@ -1213,7 +1242,7 @@ impl<'x> Lookup<'x> {
     }
 
     fn key(&self) -> &[u8] {
-        self.record.get(self.layout.key_index).unwrap_or(b"").trim_ascii()
+        self.layout.key_of(&self.record)
     }
 }
 
@@ -1466,6 +1495,739 @@ fn run_index_join(job: &Job, threads: usize) -> Result<IndexTotals, Failure> {
     Ok(totals)
 }
 
+// -------------------------------------------------------------- file query
+//
+// The scan, filter and join part of a SQL query, for tables that are
+// delimited files. The first table is streamed in ranges on several threads;
+// every joined table is indexed by its key. A row of the first table walks
+// the joins one after the other, and each filter runs as soon as the tables
+// it mentions are in hand. Finished ranges are handed to Python in file
+// order as lists of dictionaries.
+//
+// Values follow the engine's Python operators exactly: a cell is text, an
+// empty cell is NULL, and a comparison with a number literal reads the cell
+// the way Python's int() and float() do.
+
+#[derive(Clone, Copy)]
+enum CmpOp {
+    Eq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+}
+
+enum Expr {
+    /// (table, column)
+    Col(usize, usize),
+    Text(Vec<u8>),
+    Int(i128),
+    Float(f64),
+    Cmp(CmpOp, Box<Expr>, Box<Expr>),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+    Not(Box<Expr>),
+    /// (table, column): true for an empty cell and for a table with no match.
+    IsNull(usize, usize),
+    In(Box<Expr>, Vec<Expr>),
+}
+
+#[derive(Clone, Copy)]
+enum Val<'a> {
+    Null,
+    Text(&'a [u8]),
+    Int(i128),
+    Float(f64),
+    Bool(bool),
+}
+
+/// Raised where the Python evaluator raises: the row is dropped.
+struct Reject;
+
+/// What Python's str.strip() removes, within ASCII.
+fn python_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c | 0x1c..=0x1f)
+}
+
+/// Read a cell as the number Python would make of it: float() when it has a
+/// '.', 'e' or 'E', int() otherwise. None when Python would refuse it.
+fn python_number(text: &[u8]) -> Option<Val<'static>> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let floaty = text.iter().any(|&b| matches!(b, b'.' | b'e' | b'E'));
+    let mut from = 0;
+    let mut to = text.len();
+    while from < to && python_space(text[from]) {
+        from += 1;
+    }
+    while to > from && python_space(text[to - 1]) {
+        to -= 1;
+    }
+    let text = &text[from..to];
+
+    // An underscore may sit between two digits and nowhere else.
+    let mut cleaned: Vec<u8> = Vec::new();
+    let digits: &[u8] = if text.contains(&b'_') {
+        for (at, &byte) in text.iter().enumerate() {
+            if byte == b'_' {
+                let before = at > 0 && text[at - 1].is_ascii_digit();
+                let after = text.get(at + 1).is_some_and(|b| b.is_ascii_digit());
+                if !(before && after) {
+                    return None;
+                }
+            } else {
+                cleaned.push(byte);
+            }
+        }
+        &cleaned
+    } else {
+        text
+    };
+    let digits = std::str::from_utf8(digits).ok()?;
+
+    if floaty {
+        // Words such as "inf" and "nan" have none of '.', 'e', 'E' on their
+        // own; refuse them here so that "1e5" style values are all that pass.
+        if digits.bytes().any(|b| b.is_ascii_alphabetic() && !matches!(b, b'e' | b'E')) {
+            return None;
+        }
+        return digits.parse::<f64>().ok().map(Val::Float);
+    }
+    let unsigned = digits.strip_prefix(['+', '-']).unwrap_or(digits);
+    if unsigned.is_empty() || !unsigned.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match digits.parse::<i128>() {
+        Ok(value) => Some(Val::Int(value)),
+        // Longer than 128 bits: keep the size, lose the last digits.
+        Err(_) => digits.parse::<f64>().ok().map(Val::Float),
+    }
+}
+
+/// When one side is a number and the other text, read the text as a number.
+fn coerce<'a>(left: Val<'a>, right: Val<'a>) -> (Val<'a>, Val<'a>) {
+    match (left, right) {
+        (Val::Text(text), Val::Int(_) | Val::Float(_)) => (python_number(text).unwrap_or(left), right),
+        (Val::Int(_) | Val::Float(_), Val::Text(text)) => (left, python_number(text).unwrap_or(right)),
+        other => other,
+    }
+}
+
+/// Python's `==` between two values.
+fn equal(left: Val, right: Val) -> bool {
+    match (left, right) {
+        (Val::Null, Val::Null) => true,
+        (Val::Text(a), Val::Text(b)) => a == b,
+        (Val::Bool(a), Val::Bool(b)) => a == b,
+        (Val::Int(a), Val::Int(b)) => a == b,
+        (Val::Int(a), Val::Float(b)) => (a as f64) == b,
+        (Val::Float(a), Val::Int(b)) => a == (b as f64),
+        (Val::Float(a), Val::Float(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Python's ordering between two values; it raises for NULL and for text against a number.
+fn order(left: Val, right: Val) -> Result<Option<Ordering>, Reject> {
+    match (left, right) {
+        (Val::Text(a), Val::Text(b)) => Ok(Some(a.cmp(b))),
+        (Val::Int(a), Val::Int(b)) => Ok(Some(a.cmp(&b))),
+        (Val::Int(a), Val::Float(b)) => Ok((a as f64).partial_cmp(&b)),
+        (Val::Float(a), Val::Int(b)) => Ok(a.partial_cmp(&(b as f64))),
+        (Val::Float(a), Val::Float(b)) => Ok(a.partial_cmp(&b)),
+        _ => Err(Reject),
+    }
+}
+
+fn truthy(value: Val) -> bool {
+    match value {
+        Val::Null => false,
+        Val::Text(text) => !text.is_empty(),
+        Val::Int(number) => number != 0,
+        Val::Float(number) => number != 0.0,
+        Val::Bool(flag) => flag,
+    }
+}
+
+/// The records in hand for one row: the streamed one plus one per joined table.
+struct RowView<'r, 'x> {
+    root: &'r ByteRecord,
+    /// Whether each table has a record; false for the missing side of a LEFT JOIN.
+    bound: &'r [bool],
+    lookups: &'r [Lookup<'x>],
+}
+
+impl<'r> RowView<'r, '_> {
+    /// A cell, or None when its table has no record for this row.
+    #[inline]
+    fn cell(&self, table: usize, column: usize) -> Option<&'r [u8]> {
+        if table == 0 {
+            Some(self.root.get(column).unwrap_or(b""))
+        } else if self.bound[table] {
+            Some(self.lookups[table - 1].record.get(column).unwrap_or(b""))
+        } else {
+            None
+        }
+    }
+}
+
+fn eval<'r>(expr: &'r Expr, row: &RowView<'r, '_>) -> Result<Val<'r>, Reject> {
+    Ok(match expr {
+        Expr::Col(table, column) => match row.cell(*table, *column) {
+            None => return Err(Reject),
+            Some([]) => Val::Null,
+            Some(text) => Val::Text(text),
+        },
+        Expr::Text(text) => Val::Text(text),
+        Expr::Int(number) => Val::Int(*number),
+        Expr::Float(number) => Val::Float(*number),
+        Expr::Cmp(op, left, right) => {
+            let (left, right) = coerce(eval(left, row)?, eval(right, row)?);
+            Val::Bool(match op {
+                CmpOp::Eq => equal(left, right),
+                CmpOp::Ne => !equal(left, right),
+                CmpOp::Lt => order(left, right)? == Some(Ordering::Less),
+                CmpOp::Gt => order(left, right)? == Some(Ordering::Greater),
+                CmpOp::Le => matches!(order(left, right)?, Some(Ordering::Less | Ordering::Equal)),
+                CmpOp::Ge => matches!(order(left, right)?, Some(Ordering::Greater | Ordering::Equal)),
+            })
+        }
+        Expr::And(left, right) => Val::Bool(truthy(eval(left, row)?) && truthy(eval(right, row)?)),
+        Expr::Or(left, right) => Val::Bool(truthy(eval(left, row)?) || truthy(eval(right, row)?)),
+        Expr::Not(inner) => Val::Bool(!truthy(eval(inner, row)?)),
+        Expr::IsNull(table, column) => Val::Bool(row.cell(*table, *column).is_none_or(|cell| cell.is_empty())),
+        Expr::In(needle, options) => {
+            let needle = eval(needle, row)?;
+            let mut hit = false;
+            for option in options {
+                let (left, right) = coerce(needle, eval(option, row)?);
+                if equal(left, right) {
+                    hit = true;
+                    break;
+                }
+            }
+            Val::Bool(hit)
+        }
+    })
+}
+
+/// Rows produced by one range, packed: cell bytes end to end.
+#[derive(Default)]
+struct Batch {
+    cells: Vec<u8>,
+    /// Where each cell ends in `cells`.
+    ends: Vec<usize>,
+    /// Per cell: CELL_TEXT, CELL_NULL or CELL_MISSING.
+    kinds: Vec<u8>,
+    rows: usize,
+}
+
+const CELL_TEXT: u8 = 0;
+const CELL_NULL: u8 = 1;
+/// The cell's table had no match (LEFT JOIN).
+const CELL_MISSING: u8 = 2;
+
+struct JoinStep {
+    left_table: usize,
+    left_column: usize,
+    /// LEFT JOIN: a row without a match goes on.
+    keep_unmatched: bool,
+}
+
+struct QueryPlan {
+    /// The streamed table first, then one per join.
+    tables: Vec<Layout>,
+    /// The index of each joined table; None for the streamed one.
+    indexes: Vec<Option<KeyIndex>>,
+    joins: Vec<JoinStep>,
+    /// filters[n] run once the first n + 1 tables are in hand.
+    filters: Vec<Vec<Expr>>,
+    /// (table, column) of each output cell.
+    output: Vec<(usize, usize)>,
+    first_match_only: bool,
+    /// Record-aligned cut points through the streamed table.
+    bounds: Vec<usize>,
+}
+
+impl QueryPlan {
+    /// Take the row through join `step` and on, writing what comes out the far end.
+    fn descend(&self, step: usize, root: &ByteRecord, lookups: &mut [Lookup], state: &mut WorkerState, batch: &mut Batch) {
+        {
+            let row = RowView { root, bound: &state.bound, lookups };
+            for filter in &self.filters[step] {
+                match eval(filter, &row) {
+                    Ok(value) if truthy(value) => {}
+                    _ => return,
+                }
+            }
+            if step == self.joins.len() {
+                for &(table, column) in &self.output {
+                    match row.cell(table, column) {
+                        None => batch.kinds.push(CELL_MISSING),
+                        Some([]) => batch.kinds.push(CELL_NULL),
+                        Some(text) => {
+                            batch.cells.extend_from_slice(text);
+                            batch.kinds.push(CELL_TEXT);
+                        }
+                    }
+                    batch.ends.push(batch.cells.len());
+                }
+                batch.rows += 1;
+                return;
+            }
+        }
+
+        let join = &self.joins[step];
+        let mut key = std::mem::take(&mut state.keys[step]);
+        key.clear();
+        let has_table = {
+            let row = RowView { root, bound: &state.bound, lookups };
+            match row.cell(join.left_table, join.left_column) {
+                Some(cell) => {
+                    key.extend_from_slice(cell);
+                    true
+                }
+                None => false,
+            }
+        };
+        // A key from a table that had no match: the Python join drops the row.
+        if has_table {
+            let mut matched = false;
+            if !key.is_empty() {
+                let mut found = std::mem::take(&mut lookups[step].found);
+                lookups[step].index.candidates(hash_key(&key), &mut found);
+                for &offset in &found {
+                    // A slot only says the hash matched; compare the real key.
+                    if lookups[step].read_at(offset) && lookups[step].key() == key.as_slice() {
+                        matched = true;
+                        state.bound[step + 1] = true;
+                        self.descend(step + 1, root, lookups, state, batch);
+                        if self.first_match_only {
+                            break;
+                        }
+                    }
+                }
+                lookups[step].found = found;
+            }
+            if !matched && join.keep_unmatched {
+                state.bound[step + 1] = false;
+                self.descend(step + 1, root, lookups, state, batch);
+            }
+        }
+        state.keys[step] = key;
+    }
+
+    fn run_range(&self, range: usize, lookups: &mut [Lookup], state: &mut WorkerState) -> Result<Batch, String> {
+        let root = &self.tables[0];
+        let slice = &root.data[self.bounds[range]..self.bounds[range + 1]];
+        let mut reader = csv_reader(slice, root.delimiter, false, 1 << 16);
+        let mut record = ByteRecord::new();
+        let mut batch = Batch::default();
+        loop {
+            match reader.read_byte_record(&mut record) {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(e) => return Err(e.to_string()),
+            }
+            self.descend(0, &record, lookups, state, &mut batch);
+        }
+        Ok(batch)
+    }
+}
+
+/// Scratch space of one worker thread.
+struct WorkerState {
+    bound: Vec<bool>,
+    /// The key being looked up at each join.
+    keys: Vec<Vec<u8>>,
+}
+
+/// Record-aligned cut points for a file whose quoting rules out finding
+/// record starts from the middle: read it once, front to back.
+fn scanned_bounds(layout: &Layout, step: usize) -> Vec<usize> {
+    let data = &layout.data[..];
+    let mut bounds = vec![layout.data_start];
+    let mut reader = csv_reader(&data[layout.data_start..], layout.delimiter, false, 1 << 16);
+    let mut record = ByteRecord::new();
+    let mut next = layout.data_start + step;
+    loop {
+        let start = record_start(data, layout.data_start + reader.position().byte() as usize);
+        if start >= next && start < data.len() {
+            bounds.push(start);
+            next = start + step;
+        }
+        if !matches!(reader.read_byte_record(&mut record), Ok(true)) {
+            break;
+        }
+    }
+    bounds.push(data.len());
+    bounds
+}
+
+struct Flow {
+    finished: BTreeMap<usize, Result<Batch, String>>,
+    /// Ranges already handed to Python.
+    consumed: usize,
+    stop: bool,
+}
+
+struct QueryShared {
+    plan: QueryPlan,
+    flow: Mutex<Flow>,
+    wake: Condvar,
+    next: AtomicUsize,
+    /// How far ahead of Python the workers may run.
+    window: usize,
+}
+
+fn query_worker(shared: Arc<QueryShared>) {
+    let plan = &shared.plan;
+    let ranges = plan.bounds.len() - 1;
+    let mut lookups: Vec<Lookup> = (1..plan.tables.len())
+        .map(|table| Lookup::new(&plan.tables[table], plan.indexes[table].as_ref().expect("joined table has an index")))
+        .collect();
+    let mut state = WorkerState {
+        bound: vec![true; plan.tables.len()],
+        keys: vec![Vec::new(); plan.joins.len()],
+    };
+    loop {
+        let range = shared.next.fetch_add(1, AtomicOrdering::Relaxed);
+        if range >= ranges {
+            break;
+        }
+        {
+            let mut flow = shared.flow.lock().unwrap();
+            while !flow.stop && range >= flow.consumed + shared.window {
+                flow = shared.wake.wait(flow).unwrap();
+            }
+            if flow.stop {
+                break;
+            }
+        }
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            plan.run_range(range, &mut lookups, &mut state)
+        }))
+        .unwrap_or_else(|_| Err("The native query stopped on an internal error".to_string()));
+        let failed = outcome.is_err();
+        shared.flow.lock().unwrap().finished.insert(range, outcome);
+        shared.wake.notify_all();
+        if failed {
+            break;
+        }
+    }
+}
+
+fn item<'py>(spec: &Bound<'py, PyAny>, at: usize) -> PyResult<Bound<'py, PyAny>> {
+    spec.get_item(at)
+}
+
+fn column_index(tables: &[Layout], paths: &[String], table: usize, name: &str) -> PyResult<usize> {
+    let layout = tables
+        .get(table)
+        .ok_or_else(|| PyValueError::new_err(format!("No table number {table} in this query")))?;
+    key_position(&layout.columns, name, &paths[table]).map_err(PyValueError::new_err)
+}
+
+/// Build an expression from nested tuples:
+/// ("col", table, name), ("text", value), ("int", digits), ("float", value),
+/// ("cmp", op, left, right), ("and", left, right), ("or", left, right),
+/// ("not", inner), ("isnull", table, name), ("in", needle, [options]).
+fn parse_expr(spec: &Bound<'_, PyAny>, tables: &[Layout], paths: &[String]) -> PyResult<Expr> {
+    let kind: String = item(spec, 0)?.extract()?;
+    let child = |at: usize| -> PyResult<Box<Expr>> { Ok(Box::new(parse_expr(&item(spec, at)?, tables, paths)?)) };
+    Ok(match kind.as_str() {
+        "col" | "isnull" => {
+            let table: usize = item(spec, 1)?.extract()?;
+            let name: String = item(spec, 2)?.extract()?;
+            let column = column_index(tables, paths, table, &name)?;
+            if kind == "col" {
+                Expr::Col(table, column)
+            } else {
+                Expr::IsNull(table, column)
+            }
+        }
+        "text" => Expr::Text(item(spec, 1)?.extract::<String>()?.into_bytes()),
+        "int" => {
+            let digits: String = item(spec, 1)?.extract()?;
+            match digits.parse::<i128>() {
+                Ok(value) => Expr::Int(value),
+                Err(_) => Expr::Float(
+                    digits
+                        .parse::<f64>()
+                        .map_err(|_| PyValueError::new_err(format!("Not a whole number: {digits}")))?,
+                ),
+            }
+        }
+        "float" => Expr::Float(item(spec, 1)?.extract()?),
+        "cmp" => {
+            let op: String = item(spec, 1)?.extract()?;
+            let op = match op.as_str() {
+                "=" => CmpOp::Eq,
+                "!=" => CmpOp::Ne,
+                "<" => CmpOp::Lt,
+                ">" => CmpOp::Gt,
+                "<=" => CmpOp::Le,
+                ">=" => CmpOp::Ge,
+                other => return Err(PyValueError::new_err(format!("Unknown comparison: {other}"))),
+            };
+            Expr::Cmp(op, child(2)?, child(3)?)
+        }
+        "and" => Expr::And(child(1)?, child(2)?),
+        "or" => Expr::Or(child(1)?, child(2)?),
+        "not" => Expr::Not(child(1)?),
+        "in" => {
+            let options: Vec<Bound<'_, PyAny>> = item(spec, 2)?.extract()?;
+            let options = options
+                .iter()
+                .map(|option| parse_expr(option, tables, paths))
+                .collect::<PyResult<Vec<Expr>>>()?;
+            Expr::In(child(1)?, options)
+        }
+        other => return Err(PyValueError::new_err(format!("Unknown expression: {other}"))),
+    })
+}
+
+/// The scan, filter and join part of a SQL query over delimited files.
+///
+/// tables: (path, delimiter, key column) per table. The first is streamed and
+///   needs no key; each later one is joined on its key column.
+/// joins: (left table, left column, keep unmatched) per joined table, in order.
+/// filters: (tables in hand, expression); the expression runs once that many
+///   tables are joined. Expressions are nested tuples, see `parse_expr`.
+/// output: (name, table, column) per cell of a result row.
+/// first_match_only: at most one match per row at each join.
+/// omit_missing: leave the cells of an unmatched LEFT JOIN table out of the
+///   row instead of setting them to None.
+/// threads: 0 uses every core.
+///
+/// `next_batch()` returns the next list of row dictionaries, in the order of
+/// the first table, or None at the end. Values are text; an empty cell is None.
+#[pyclass]
+struct FileQuery {
+    shared: Arc<QueryShared>,
+    workers: Vec<JoinHandle<()>>,
+    names: Vec<Py<PyString>>,
+    omit_missing: bool,
+    position: usize,
+    ranges: usize,
+    threads: usize,
+    index_bytes: usize,
+}
+
+impl FileQuery {
+    fn shutdown(&mut self) {
+        self.shared.flow.lock().unwrap().stop = true;
+        self.shared.wake.notify_all();
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
+        self.position = self.ranges;
+    }
+
+    fn rows<'py>(&self, py: Python<'py>, batch: &Batch) -> PyResult<Bound<'py, PyList>> {
+        let mut rows = Vec::with_capacity(batch.rows);
+        let (mut cell, mut start) = (0, 0);
+        for _ in 0..batch.rows {
+            let row = PyDict::new(py);
+            for name in &self.names {
+                let end = batch.ends[cell];
+                match batch.kinds[cell] {
+                    CELL_TEXT => {
+                        let bytes = &batch.cells[start..end];
+                        let value = match std::str::from_utf8(bytes) {
+                            Ok(text) => PyString::new(py, text),
+                            Err(_) => PyString::new(py, &String::from_utf8_lossy(bytes)),
+                        };
+                        row.set_item(name.bind(py), value)?;
+                    }
+                    CELL_MISSING if self.omit_missing => {}
+                    _ => row.set_item(name.bind(py), PyNone::get(py))?,
+                }
+                start = end;
+                cell += 1;
+            }
+            rows.push(row);
+        }
+        PyList::new(py, rows)
+    }
+}
+
+impl Drop for FileQuery {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[pymethods]
+impl FileQuery {
+    #[new]
+    #[pyo3(signature = (tables, joins, filters, output, first_match_only=false, omit_missing=false, threads=0))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>,
+        tables: Vec<(String, String, Option<String>)>,
+        joins: Vec<(usize, String, bool)>,
+        filters: Vec<(usize, Bound<'_, PyAny>)>,
+        output: Vec<(String, usize, String)>,
+        first_match_only: bool,
+        omit_missing: bool,
+        threads: usize,
+    ) -> PyResult<FileQuery> {
+        if tables.is_empty() || joins.len() + 1 != tables.len() {
+            return Err(PyValueError::new_err("A query needs one table plus one per join"));
+        }
+        let threads = if threads == 0 { default_threads() } else { threads };
+        let mut specs = Vec::with_capacity(tables.len());
+        for (path, delimiter, key) in &tables {
+            specs.push((path.clone(), delimiter_byte(delimiter)?, key.clone()));
+        }
+        let paths: Vec<String> = tables.iter().map(|(path, _, _)| path.clone()).collect();
+
+        // Mapping and indexing touch no Python object; let other threads run.
+        let opened = py.detach(move || -> Result<(Vec<Layout>, Vec<Option<KeyIndex>>), String> {
+            let mut layouts = Vec::with_capacity(specs.len());
+            let mut indexes = Vec::with_capacity(specs.len());
+            for (number, (path, delimiter, key)) in specs.iter().enumerate() {
+                if number > 0 && key.is_none() {
+                    return Err(format!("The joined table {path} has no key column"));
+                }
+                let mut layout = Layout::open_keyed(path, key.as_deref(), *delimiter, threads)?;
+                layout.exact = true;
+                let index = if number == 0 {
+                    None
+                } else {
+                    match build_index(&layout, threads, |_, _| Ok(())) {
+                        Ok(index) => Some(index),
+                        Err(Failure::Message(message)) => return Err(message),
+                        Err(Failure::Python(error)) => return Err(error.to_string()),
+                    }
+                };
+                layouts.push(layout);
+                indexes.push(index);
+            }
+            Ok((layouts, indexes))
+        });
+        let (layouts, indexes) = opened.map_err(PyValueError::new_err)?;
+
+        let mut steps = Vec::with_capacity(joins.len());
+        for (number, (left_table, left_column, keep_unmatched)) in joins.iter().enumerate() {
+            if *left_table > number {
+                return Err(PyValueError::new_err("A join key must come from an earlier table"));
+            }
+            steps.push(JoinStep {
+                left_table: *left_table,
+                left_column: column_index(&layouts, &paths, *left_table, left_column)?,
+                keep_unmatched: *keep_unmatched,
+            });
+        }
+        let mut by_depth: Vec<Vec<Expr>> = (0..layouts.len()).map(|_| Vec::new()).collect();
+        for (depth, spec) in &filters {
+            let slot = by_depth
+                .get_mut(*depth)
+                .ok_or_else(|| PyValueError::new_err("A filter is placed after the last table"))?;
+            slot.push(parse_expr(spec, &layouts, &paths)?);
+        }
+        let mut cells = Vec::with_capacity(output.len());
+        let mut names = Vec::with_capacity(output.len());
+        for (name, table, column) in &output {
+            cells.push((*table, column_index(&layouts, &paths, *table, column)?));
+            names.push(PyString::new(py, name).unbind());
+        }
+
+        let root = &layouts[0];
+        let bounds = if root.unsplittable.is_some() {
+            scanned_bounds(root, RANGE_BYTES)
+        } else {
+            chunk_bounds(root, RANGE_BYTES, true)
+        };
+        let ranges = bounds.len() - 1;
+        let index_bytes = indexes.iter().flatten().map(KeyIndex::bytes).sum();
+        let workers = threads.min(ranges).max(1);
+
+        let shared = Arc::new(QueryShared {
+            plan: QueryPlan {
+                tables: layouts,
+                indexes,
+                joins: steps,
+                filters: by_depth,
+                output: cells,
+                first_match_only,
+                bounds,
+            },
+            flow: Mutex::new(Flow { finished: BTreeMap::new(), consumed: 0, stop: false }),
+            wake: Condvar::new(),
+            next: AtomicUsize::new(0),
+            window: workers * 2,
+        });
+        let handles = (0..workers)
+            .map(|_| {
+                let shared = Arc::clone(&shared);
+                std::thread::spawn(move || query_worker(shared))
+            })
+            .collect();
+
+        Ok(FileQuery {
+            shared,
+            workers: handles,
+            names,
+            omit_missing,
+            position: 0,
+            ranges,
+            threads: workers,
+            index_bytes,
+        })
+    }
+
+    /// The next rows as a list of dictionaries, or None when there are no more.
+    fn next_batch<'py>(&mut self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyList>>> {
+        while self.position < self.ranges {
+            let range = self.position;
+            let shared = Arc::clone(&self.shared);
+            let outcome = py.detach(move || {
+                let mut flow = shared.flow.lock().unwrap();
+                loop {
+                    if let Some(outcome) = flow.finished.remove(&range) {
+                        flow.consumed = range + 1;
+                        shared.wake.notify_all();
+                        break outcome;
+                    }
+                    flow = shared.wake.wait(flow).unwrap();
+                }
+            });
+            self.position += 1;
+            match outcome {
+                Err(message) => {
+                    self.shutdown();
+                    return Err(PyValueError::new_err(message));
+                }
+                Ok(batch) if batch.rows == 0 => continue,
+                Ok(batch) => return Ok(Some(self.rows(py, &batch)?)),
+            }
+        }
+        self.shutdown();
+        Ok(None)
+    }
+
+    /// Stop the workers. The files stay mapped until this object is released.
+    fn close(&mut self) {
+        self.shutdown();
+    }
+
+    /// Worker threads in use.
+    #[getter]
+    fn threads(&self) -> usize {
+        self.threads
+    }
+
+    /// Bytes held by the indexes of the joined tables.
+    #[getter]
+    fn index_bytes(&self) -> usize {
+        self.index_bytes
+    }
+}
+
 // ----------------------------------------------------------------- Python
 
 fn delimiter_byte(delimiter: &str) -> PyResult<u8> {
@@ -1628,6 +2390,7 @@ fn sse_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(merge_join, module)?)?;
     module.add_function(wrap_pyfunction!(index_join, module)?)?;
     module.add_function(wrap_pyfunction!(default_threads, module)?)?;
+    module.add_class::<FileQuery>()?;
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

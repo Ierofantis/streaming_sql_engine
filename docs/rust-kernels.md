@@ -1,6 +1,6 @@
 # The Rust join kernels, step by step
 
-This is a guided tour of `native/src/lib.rs`, the Rust extension behind the "in Rust" join strategies of the File Compare app. It explains what the code does, why each piece is there, and how to build, call and change it.
+This is a guided tour of `native/src/lib.rs`, the Rust extension behind the "in Rust" join strategies of the File Compare app and behind fast SQL queries over CSV files. It explains what the code does, why each piece is there, and how to build, call and change it.
 
 You do not need to know Rust well to follow it. You do need to know what a join is.
 
@@ -18,7 +18,8 @@ You do not need to know Rust well to follow it. You do need to know what a join 
 10. [The Python boundary](#10-the-python-boundary)
 11. [Bugs worth knowing about](#11-bugs-worth-knowing-about)
 12. [Limits](#12-limits)
-13. [Exercises](#13-exercises)
+13. [Running SQL: `FileQuery`](#13-running-sql-filequery)
+14. [Exercises](#14-exercises)
 
 ---
 
@@ -39,6 +40,8 @@ Both support four questions, called modes:
 - `differ`: matched rows where chosen pairs of columns hold different values
 
 Keys are compared as text after trimming spaces. Rows with an empty key never match anything.
+
+A third entry point, the class `FileQuery`, runs SQL queries over files and returns rows to Python instead of writing a file. It reuses the index and the file-cutting code of the joins and has its own section (13).
 
 ---
 
@@ -92,6 +95,7 @@ Everything lives in one file, in this order:
 | Merge, all cores | `run_part`, `run_parallel` | merging ranges on threads |
 | Index join | `hash_key`, `KeyIndex`, `build_index`, `Lookup`, `probe_range`, `run_index_join` | the hash index and the probe |
 | Ordering | `run_ordered` | threads produce, one thread writes in order |
+| SQL queries | `Expr`, `eval`, `python_number`, `QueryPlan`, `Batch`, `FileQuery` | filters, joins and rows for `Engine.query()` |
 | Python | `merge_join`, `index_join`, `default_threads` | the functions Python sees |
 
 The dependencies are few on purpose:
@@ -421,7 +425,7 @@ The lesson common to all four: the tests compare the Rust output with the Python
 ## 12. Limits
 
 - **CSV and TSV only.** JSONL and Excel go through the Python joins.
-- **One key column per file, compared as text.** No composite keys, no numeric comparison of keys (`007` and `7` are different).
+- **One key column per join, compared as text.** No composite keys, no numeric comparison of keys (`007` and `7` are different).
 - **Equality joins only.**
 - **The indexed file must be under 1 TB**, because an offset has 40 bits.
 - **Files larger than memory.** The index join reads matched records back at random positions. While the build file fits in the operating system's file cache this is fast. Beyond that it will hit the disk for many lookups and slow down considerably. This case has not been measured.
@@ -430,7 +434,121 @@ The lesson common to all four: the tests compare the Rust output with the Python
 
 ---
 
-## 13. Exercises
+## 13. Running SQL: `FileQuery`
+
+The two join functions write a file. `FileQuery` is the third thing the extension exposes, and it does something different: it runs the scan, filter and join part of a SQL query and gives the rows back to Python, so `Engine.query()` can return them like any other result.
+
+You rarely call it yourself. The engine does, when every table of a query was registered with `register_file`:
+
+```python
+from streaming_sql_engine import Engine
+
+engine = Engine()
+engine.register_file("orders", "orders.csv")
+engine.register_file("stock", "stock.csv")
+
+rows = engine.query("""
+    SELECT o.id, o.sku, s.qty
+    FROM orders o JOIN stock s ON o.sku = s.sku
+    WHERE o.price > 100 AND s.qty < 5
+""")
+for row in rows:          # ordinary dictionaries, in the order of orders.csv
+    print(row)
+
+print(engine.last_execution)   # "native", "native+python" or "python"
+```
+
+### One row's walk through the joins
+
+The first table of the query is streamed, in ranges of 1 MB, on every core. Each later table is indexed by its join key, with the same `KeyIndex` as the file index join.
+
+A row of the first table then walks the joins in order. `QueryPlan::descend` is the whole algorithm:
+
+```rust
+fn descend(&self, step: usize, root: &ByteRecord, lookups: &mut [Lookup],
+           state: &mut WorkerState, batch: &mut Batch)
+```
+
+At step `n` the row has `n + 1` tables in hand. The function:
+
+1. runs the filters that need exactly those tables, and stops if one fails;
+2. if there is no join left, writes the output cells into the batch;
+3. otherwise looks the join key up in the next table's index, and for every real match calls itself for step `n + 1`;
+4. for a LEFT JOIN with no match, calls itself once with the next table marked as missing.
+
+It is a nested loop written as recursion, one level per join. A query with three joins is three levels deep, whatever the number of rows.
+
+**Filters run as early as they can.** `WHERE o.price > 100 AND s.qty < 5` is split at its `AND`s. The first condition needs only `orders`, so it runs at step 0, before any lookup. The second needs `stock`, so it runs at step 1. A row that fails at step 0 never touches the index. This is where most of the speed of a filtered join comes from.
+
+### The same answers as the Python operators
+
+The engine promises that a query returns the same rows in the same order whether Rust or Python runs it. That fixed every detail of the Rust side:
+
+| Rule | Why it is that way |
+|---|---|
+| Values are text, an empty cell is NULL | this is what `register_file`'s Python reader yields |
+| Keys match byte for byte, no trimming | the Python join looks keys up in a dictionary |
+| A NULL key matches nothing; under LEFT JOIN the row is kept | the Python join skips `None` keys the same way |
+| `price > 100` reads the cell as a number | the Python evaluator calls `int()` or `float()` on text when the other side is a number |
+| `'abc' > 100` drops the row | in Python the comparison raises, and the filter drops rows that raise |
+| `s.qty IS NULL` is true for a row with no match | the column is absent from the Python row |
+
+The number rule is the fussy one. `python_number` accepts what Python accepts: surrounding spaces, a sign, underscores between digits (`1_000`), and it treats a cell as a float only if it contains `.`, `e` or `E`, exactly as the evaluator decides. Integers are held in 128 bits.
+
+`Layout` has a flag for the key rule. The file-writing joins trim keys; a query sets `exact`, and `key_of` returns the bytes untouched.
+
+### What Rust leaves to Python
+
+Rust takes what it can express and Python finishes the rest, on the rows Rust returns:
+
+- **A condition it has no form for** (arithmetic such as `o.qty + 1 > 2`) is applied afterwards by the Python filter. The other conditions of the same `WHERE` still run in Rust.
+- **A SELECT list with more than plain columns** (`o.price * 2 AS double`) is computed by the Python projection.
+- **A query it cannot run at all** uses the Python operators from start to finish: a table registered with `register()`, the same table twice, or a join written with the new table first (`ON s.sku = o.sku`).
+
+`engine.last_execution` says which of the three happened. The translation from SQL to the nested tuples Rust reads is in `core/native.py`; anything it does not recognise raises an internal "unsupported" and lands in the Python list.
+
+### Handing rows to Python
+
+Worker threads must not touch Python objects, so they do not build dictionaries. They pack each range's rows into a `Batch`: all cell bytes end to end, plus where each cell ends and whether it is text, NULL or missing.
+
+```rust
+struct Batch {
+    cells: Vec<u8>,
+    ends: Vec<usize>,
+    kinds: Vec<u8>,
+    rows: usize,
+}
+```
+
+`next_batch()` runs on the Python thread. It takes the next finished batch, in file order, and only then creates the dictionaries and strings. The column names are created once and reused as keys for every row. A Python generator on top yields the rows one at a time.
+
+This conversion is the part Rust cannot speed up, and it is why a query that returns every row gains less than one that keeps few (see the benchmark in the README).
+
+While `next_batch()` waits for a worker it releases the interpreter lock (`py.detach`), so other Python threads keep running. Building the indexes does the same.
+
+### Threads that outlive the call
+
+`merge_join` and `index_join` use scoped threads: they start, finish and are gone before the function returns. A query is different. Python asks for one batch, does something with it, and comes back later, so the workers must stay alive between calls.
+
+They are ordinary threads that share the plan through an `Arc`. The bounded window from section 9 is here too: a worker may run at most `threads * 2` ranges ahead of what Python has consumed, then it waits. A query that Python reads slowly does not pile up memory.
+
+When the generator is closed or dropped, `Drop` sets a stop flag, wakes the workers and joins them. The files stay memory-mapped until then. On Windows a mapped file cannot be deleted, so finish or close a query before removing its input.
+
+A worker that panics would leave Python waiting forever for its range. Each range runs inside `catch_unwind`, and a panic is delivered as an error for that range.
+
+### Checking it
+
+The tests run each query twice, with `Engine(use_native=True)` and `Engine(use_native=False)`, and compare the lists. Besides fixed queries there are 400 random ones, built from a pool of awkward values (`01`, ` 2`, `1e1`, `1_0`, `abc`, a 45-digit number):
+
+```bash
+python -m pytest test/test_native_query.py -q
+```
+
+One known difference: Python's `int()` also accepts digits from other scripts (`٣` is 3). Rust reads such a cell as text.
+
+---
+
+## 14. Exercises
 
 Ideas for changing the code, from easy to hard.
 
@@ -440,9 +558,10 @@ Ideas for changing the code, from easy to hard.
 4. **Composite keys.** Let a key be two columns. The hash and the comparisons must cover both; think about what separator makes `("ab", "c")` differ from `("a", "bc")`.
 5. **A smaller tag, a bigger file.** The slot splits 64 bits as 40 + 24. What is the largest file with 44 + 20, and what does a shorter tag cost?
 6. **Files larger than memory.** Sort the probe keys by the offset they hit, in batches, so that reads of the build file move forward through the disk. Measure it on a file bigger than your RAM.
+7. **LIKE in Rust.** Add `LIKE` to the Python evaluator first, then to `Expr`, and extend the random test so that both agree.
 
-To check any change, run the tests. They compare every Rust strategy with the Python joins on the same files:
+To check any change, run the tests. They compare every Rust strategy with the Python joins on the same files, and every native query with the Python operators:
 
 ```bash
-python -m pytest test/test_file_compare.py -q
+python -m pytest test/test_file_compare.py test/test_native_query.py -q
 ```

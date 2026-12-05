@@ -27,6 +27,20 @@ _SUB_TYPE = exp.Sub
 _MUL_TYPE = exp.Mul
 _DIV_TYPE = exp.Div
 _MOD_TYPE = exp.Mod
+_NEG_TYPE = exp.Neg
+
+
+def _in_values(expr):
+    """The expressions listed in an IN clause."""
+    values = expr.expressions
+    if values:
+        return values
+    listed = expr.expression
+    if isinstance(listed, exp.Tuple):
+        return listed.expressions
+    if isinstance(listed, (list, tuple)):
+        return listed
+    raise ValueError("IN clause with subqueries is not supported")
 
 
 def _coerce_comparable_types(left, right):
@@ -219,29 +233,23 @@ def evaluate_expression(expr, row):
         return evaluate_expression(expr.this, row)
     
     elif expr_type is _IN_TYPE:
-        # IN clause: column IN (value1, value2, ...)
+        # IN clause: column IN (value1, value2, ...). Each value is compared
+        # the way "=" compares it, so a text cell '5' is found in (5, 6).
+        # NOT IN arrives as Not(In) and is handled by the NOT branch.
         left = evaluate_expression(expr.this, row)
-        # Get the list of values from the expression
-        if isinstance(expr.expression, exp.Tuple):
-            values = [evaluate_expression(e, row) for e in expr.expression.expressions]
-        elif isinstance(expr.expression, (list, tuple)):
-            values = [evaluate_expression(e, row) for e in expr.expression]
-        else:
-            # Could be a subquery (not supported)
-            raise ValueError("IN clause with subqueries is not supported")
-        return left in values
+        for candidate in _in_values(expr):
+            value = evaluate_expression(candidate, row)
+            coerced_left, coerced_value = _coerce_comparable_types(left, value)
+            if coerced_left == coerced_value:
+                return True
+        return False
     
-    elif isinstance(expr, exp.Not) and isinstance(expr.this, exp.In):
-        # NOT IN clause
-        in_expr = expr.this
-        left = evaluate_expression(in_expr.this, row)
-        if isinstance(in_expr.expression, exp.Tuple):
-            values = [evaluate_expression(e, row) for e in in_expr.expression.expressions]
-        elif isinstance(in_expr.expression, (list, tuple)):
-            values = [evaluate_expression(e, row) for e in in_expr.expression]
-        else:
-            raise ValueError("NOT IN clause with subqueries is not supported")
-        return left not in values
+    elif expr_type is _NEG_TYPE:
+        # Unary minus: -5, -t.amount
+        value = evaluate_expression(expr.this, row)
+        if value is None:
+            return None
+        return -value
     
     elif isinstance(expr, exp.Where):
         # Where node should be unwrapped before reaching evaluator

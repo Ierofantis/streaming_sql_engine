@@ -1,0 +1,131 @@
+{
+  "environment": {
+    "date": "2026-12-05T09:29:08",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cores": "4 physical, 8 logical",
+    "ram_gb": 31.7,
+    "python": "3.14.3",
+    "duckdb": "2.0.1",
+    "sse_native": "0.2.0"
+  },
+  "rows": 5000000,
+  "queries": {
+    "join": {
+      "title": "Join, every row returned",
+      "sql": "SELECT a.id, a.name, a.price, b.price AS cost, b.qty FROM a JOIN b ON a.id = b.id",
+      "agree": true,
+      "python": {
+        "median": 63.567078299995046,
+        "seconds": [
+          63.567
+        ],
+        "peak_mb": 2951.7,
+        "rows": 4800000,
+        "check": 1458178664,
+        "how": "python"
+      },
+      "rust": {
+        "median": 4.4208088999730535,
+        "seconds": [
+          3.462,
+          4.303,
+          4.421,
+          5.12,
+          4.866
+        ],
+        "peak_mb": 163.6,
+        "rows": 4800000,
+        "check": 1458178664,
+        "how": "native"
+      }
+    },
+    "join_filter": {
+      "title": "Join with a filter on each file",
+      "sql": "SELECT a.id, a.name, b.qty, b.supplier FROM a JOIN b ON a.id = b.id WHERE a.price > 150 AND b.qty < 40",
+      "agree": true,
+      "python": {
+        "median": 72.18246819998603,
+        "seconds": [
+          72.182
+        ],
+        "peak_mb": 3102.3,
+        "rows": 128506,
+        "check": 190742199,
+        "how": "python"
+      },
+      "rust": {
+        "median": 1.0112497999798506,
+        "seconds": [
+          1.061,
+          0.986,
+          1.095,
+          1.011,
+          0.993
+        ],
+        "peak_mb": 105.3,
+        "rows": 128506,
+        "check": 190742199,
+        "how": "native"
+      }
+    },
+    "only_a": {
+      "title": "Rows of A with no match in B",
+      "sql": "SELECT a.id, a.name FROM a LEFT JOIN b ON a.id = b.id WHERE b.id IS NULL",
+      "agree": true,
+      "python": {
+        "median": 53.04340739996405,
+        "seconds": [
+          53.043
+        ],
+        "peak_mb": 2054.8,
+        "rows": 200000,
+        "check": 2460904731,
+        "how": "python"
+      },
+      "rust": {
+        "median": 1.2691355000133626,
+        "seconds": [
+          1.118,
+          1.24,
+          1.452,
+          1.323,
+          1.269
+        ],
+        "peak_mb": 105.5,
+        "rows": 200000,
+        "check": 2460904731,
+        "how": "native"
+      }
+    },
+    "filter": {
+      "title": "One file, filter only",
+      "sql": "SELECT a.id, a.name, a.price FROM a WHERE a.price >= 100 AND a.category != 'Audio'",
+      "agree": true,
+      "python": {
+        "median": 39.73984669998754,
+        "seconds": [
+          39.74
+        ],
+        "peak_mb": 54.7,
+        "rows": 2349377,
+        "check": 3972532900,
+        "how": "python"
+      },
+      "rust": {
+        "median": 1.6833067999687046,
+        "seconds": [
+          1.555,
+          1.507,
+          1.83,
+          1.683,
+          1.739
+        ],
+        "peak_mb": 79.0,
+        "rows": 2349377,
+        "check": 3972532900,
+        "how": "native"
+      }
+    }
+  }
+}
