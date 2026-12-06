@@ -125,6 +125,16 @@ section h2 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.05; font-weight
 .reasons dt { font: 800 1.3rem/1.2 var(--display); letter-spacing: -0.02em; }
 .reasons dd { margin: 0.5rem 0 0; color: var(--ink-soft); max-width: 32rem; }
 
+/* Use cases: a ruled table of who, which files, what comes out */
+.cases { margin-top: 2.5rem; }
+.case { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(0, 1.35fr); gap: 0.25rem 2.5rem; padding: 1.1rem 0; border-top: 1px solid var(--line); color: var(--ink-soft); }
+.case b { font: 800 1.2rem/1.25 var(--display); letter-spacing: -0.02em; color: var(--ink); }
+.case span:nth-child(2) { color: var(--ink); }
+.case.head { padding: 0 0 0.6rem; border-top: 0; font-size: 0.9rem; }
+.case.head span:nth-child(2) { color: var(--ink-soft); }
+.need { margin-top: 1.5rem; padding: 1.1rem 1.3rem; max-width: 46rem; background: var(--bone); border: 1.5px solid var(--line); border-radius: 12px; color: var(--ink-soft); }
+.need b { color: var(--ink); font-weight: 600; }
+
 /* The three steps */
 .steps { margin-top: 3rem; display: grid; gap: 4rem; }
 .step { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 3rem; align-items: center; }
@@ -182,6 +192,8 @@ footer a:hover { color: var(--pale); }
   .step, .step:nth-child(even) { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .step:nth-child(even) .say { order: 0; }
   .reasons { grid-template-columns: minmax(0, 1fr); }
+  .case { grid-template-columns: minmax(0, 1fr); }
+  .case.head { display: none; }
   .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choices button span { display: none; }
   section { padding: 3.5rem 0; }

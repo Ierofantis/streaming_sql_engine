@@ -26,6 +26,7 @@
     <nav aria-label="Sections">
       <a href="#install">Install</a>
       <a href="#why">Why</a>
+      <a href="#uses">Use cases</a>
       <a href="#app">The app</a>
       <a href="#speed">Speed</a>
       <a href="#built">How it is built</a>
@@ -178,7 +179,25 @@ rows = engine.<span class="f">query</span>(<span class="s">"""
   </div>
 </section>
 
-<section class="band" id="app">
+<section class="band" id="uses">
+  <div class="wrap">
+    <h2>Use cases</h2>
+    <p class="intro">Two or more exports that should agree, and you need to know where they do not.</p>
+    <div class="cases" role="table" aria-label="Use cases">
+      <div class="case head" role="row"><span role="columnheader">Who</span><span role="columnheader">The files</span><span role="columnheader">What you find</span></div>
+      <div class="case" role="row"><b role="cell">E-shops</b><span role="cell">Your catalog and a supplier's feed</span><span role="cell">Products the supplier dropped, prices and stock that changed, items that are new.</span></div>
+      <div class="case" role="row"><b role="cell">Marketplace sellers</b><span role="cell">Your marketplace listings and your stock file</span><span role="cell">Listings that are out of stock or carry the wrong price.</span></div>
+      <div class="case" role="row"><b role="cell">Accounting</b><span role="cell">A bank or payment export and your invoices</span><span role="cell">Payments with no invoice, invoices with no payment, amounts that differ.</span></div>
+      <div class="case" role="row"><b role="cell">Warehouses</b><span role="cell">The ERP's stock list and a count or warehouse export</span><span role="cell">Items whose quantities disagree, and items only one side knows about.</span></div>
+      <div class="case" role="row"><b role="cell">Data migrations</b><span role="cell">An export from the old system and one from the new</span><span role="cell">Rows that were lost on the way and values that changed.</span></div>
+      <div class="case" role="row"><b role="cell">Marketing and CRM</b><span role="cell">A newsletter list and the CRM, or two contact lists</span><span role="cell">Contacts missing from one side, and contacts that appear in both.</span></div>
+      <div class="case" role="row"><b role="cell">Developers and analysts</b><span role="cell">Large CSV dumps of any kind</span><span role="cell">A quick join without loading a database, and the same question as a Python script.</span></div>
+    </div>
+    <p class="need"><b>What the files need:</b> one column they share, holding the same identifier for the same thing, such as a barcode, a SKU, an order number or an email address. The column may have a different name in each file, but the values must match exactly.</p>
+  </div>
+</section>
+
+<section id="app">
   <div class="wrap">
     <h2>Three steps, start to finish</h2>
     <p class="intro">No project to set up and nothing to import.</p>
