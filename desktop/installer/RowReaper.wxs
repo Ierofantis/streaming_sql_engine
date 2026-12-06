@@ -29,5 +29,11 @@
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       </Component>
     </Feature>
+
+    <!-- The installer has no wizard, so opening the app is how it says "done". A silent install (/qn) opens nothing. -->
+    <CustomAction Id="OpenApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]RowReaper.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
+    <InstallExecuteSequence>
+      <Custom Action="OpenApp" After="InstallFinalize" Condition="UILevel &gt; 2 AND NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
   </Package>
 </Wix>

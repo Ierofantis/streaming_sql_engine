@@ -10,6 +10,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Never larger than the screen: on a small or heavily scaled display the title bar would start above its top edge.
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         SourceInitialized += (_, _) =>
         {
             // A dark title bar, to go with the rest of the window.
