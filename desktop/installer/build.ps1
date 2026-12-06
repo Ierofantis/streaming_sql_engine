@@ -1,4 +1,4 @@
-# Builds installer\StreamingSql-<version>.msi: the app as one self-contained file
+# Builds installer\RowReaper-<version>.msi: the app as one self-contained file
 # (no .NET needed on the other computer), wrapped in a per-user Windows installer.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1
 $ErrorActionPreference = 'Stop'
@@ -27,12 +27,12 @@ if (-not (Test-Path $wix)) {
     if ($LASTEXITCODE -ne 0) { throw 'The WiX tool could not be installed.' }
 }
 
-$msi = Join-Path $here "StreamingSql-$version.msi"
+$msi = Join-Path $here "RowReaper-$version.msi"
 Push-Location $here
 try {
-    & $wix build StreamingSql.wxs -arch x64 -d "Version=$version" -o $msi
+    & $wix build RowReaper.wxs -arch x64 -d "Version=$version" -o $msi
     if ($LASTEXITCODE -ne 0) { throw 'The installer did not build.' }
 }
 finally { Pop-Location }
-Remove-Item (Join-Path $here "StreamingSql-$version.wixpdb") -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $here "RowReaper-$version.wixpdb") -ErrorAction SilentlyContinue
 Write-Host "Installer: $msi ($([math]::Round((Get-Item $msi).Length / 1MB)) MB)"

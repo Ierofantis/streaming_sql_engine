@@ -163,7 +163,7 @@ public sealed class QuestionViewModel : Observable
     {
         _shell = shell;
         _questions = questions;
-        _askPane = questions.CanAsk;
+        _askPane = AskInWordsOffered && questions.CanAsk;
         _checkSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _checkSoon.Tick += (_, _) => Check();
         Ask = new Command(() => _ = AskAsync(), () => !IsAsking && Question.Trim().Length > 0);
@@ -204,6 +204,12 @@ public sealed class QuestionViewModel : Observable
 
     // ------------------------------------------------------------ in words
 
+    /// <summary>
+    /// Asking in plain language is switched off for now, so the step shows one way
+    /// to put a question. Everything behind it (license, model, prompt) is kept; set this to true to offer it again.
+    /// </summary>
+    public static readonly bool AskInWordsOffered = false;
+    public bool ShowPanes => AskInWordsOffered;
     public bool IsAskPane => _askPane;
     public bool IsBuildPane => !_askPane;
     public bool CanAsk => _questions.CanAsk;

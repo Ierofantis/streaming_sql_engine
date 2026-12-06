@@ -64,9 +64,9 @@ public static class Tour
             Shot(window, folder, "7-guide");
 
             shell.Go(2);
-            shell.Question.Panes[0].Click.Execute(null);
+            if (QuestionViewModel.AskInWordsOffered) shell.Question.Panes[0].Click.Execute(null);
             await Settle();
-            Shot(window, folder, "8-words");
+            Shot(window, folder, "8-question-again");
             notes.Add($"can ask: {shell.Question.CanAsk} · licensed: {shell.Question.IsLicensed} · {shell.Question.AskNote}");
         }
         catch (Exception problem)

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RowReaper: compare huge Excel and CSV files on your own computer</title>
+<meta name="description" content="RowReaper is a free Windows app that joins and compares Excel and CSV files of any size, on your own computer. It runs on the open-source Streaming SQL Engine, written in Python and Rust.">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="RowReaper, to the top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="30" width="27" height="7" rx="3.5" fill="#6aa9e4"/><rect x="16" y="40" width="25" height="7" rx="3.5" fill="#55c08e"/><rect x="10" y="50" width="17" height="7" rx="3.5" fill="#dba243"/><path d="M45 11 53 55" stroke="#b0a79b" stroke-width="4" stroke-linecap="round"/><path d="M48 9C30 3 14 9 7 25c10-8 24-10 39-7z" fill="#efe8dc"/></svg>
+      RowReaper
+    </a>
+    <nav aria-label="Sections">
+      <a href="#install">Install</a>
+      <a href="#why">Why</a>
+      <a href="#app">The app</a>
+      <a href="#speed">Speed</a>
+      <a href="#built">How it is built</a>
+      <a href="#library">The library</a>
+      <a href="https://github.com/Ierofantis/streaming_sql_engine">GitHub</a>
+    </nav>
+    <a class="button" href="https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.0/RowReaper-1.1.0.msi">Download</a>
+  </div>
+</header>
+
+<main id="top">
+
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <svg class="reap" viewBox="0 0 64 64" aria-hidden="true"><rect class="row" x="10" y="30" width="27" height="7" rx="3.5" fill="#3d7fc0"/><rect class="row" x="16" y="40" width="25" height="7" rx="3.5" fill="#2f9468"/><rect class="row" x="10" y="50" width="17" height="7" rx="3.5" fill="#b87a17"/><g class="blade"><path d="M45 11 53 55" stroke="#564d44" stroke-width="4" stroke-linecap="round"/><path d="M48 9C30 3 14 9 7 25c10-8 24-10 39-7z" fill="#15110f"/></g></svg>
+      <h1>Reap the rows that matter from files <em>too big to open</em>.</h1>
+      <p class="lead">RowReaper compares Excel and CSV files of any size and hands you only the rows you asked for: what is missing, what changed, what matches. It runs on your own computer, and your files never leave it.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.0/RowReaper-1.1.0.msi">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4-4-4M4 17h12"/></svg>
+          Download for Windows
+        </a>
+        <a class="button quiet" href="#library">Use it from Python</a>
+      </div>
+      <p class="fine">Version 1.1.0 · 46 MB · Windows 10 and 11, 64-bit · free and open source</p>
+    </div>
+
+    <div class="panel" data-tabs>
+      <div class="tabs" role="tablist" aria-label="Example questions">
+        <button role="tab" aria-selected="true" aria-controls="ex-missing" id="tab-missing">What is missing</button>
+        <button role="tab" aria-selected="false" aria-controls="ex-changed" id="tab-changed" tabindex="-1">What changed</button>
+        <button role="tab" aria-selected="false" aria-controls="ex-python" id="tab-python" tabindex="-1">The same in Python</button>
+      </div>
+
+      <div role="tabpanel" id="ex-missing" aria-labelledby="tab-missing">
+<pre><code><span class="c">-- Products in the catalog that the supplier's feed does not have</span>
+<span class="k">SELECT</span> catalog.ean, catalog.name, catalog.brand
+<span class="k">FROM</span> catalog
+<span class="k">LEFT JOIN</span> feed <span class="k">ON</span> catalog.ean = feed.barcode
+<span class="k">WHERE</span> feed.barcode <span class="k">IS NULL</span></code></pre>
+        <div class="rows"><table>
+          <thead><tr><th>ean</th><th>name</th><th>brand</th></tr></thead>
+          <tbody>
+            <tr><td>5200000000011</td><td>Brontis Lamp 111</td><td>Brontis</td></tr>
+            <tr><td>5200000000028</td><td>Elmar Drive 128</td><td>Elmar</td></tr>
+            <tr><td>5200000000045</td><td>Calyx Hose 145</td><td>Calyx</td></tr>
+          </tbody>
+        </table></div>
+        <p class="verdict"><i></i><span>You pick this with buttons. <b>The app writes the query.</b></span></p>
+      </div>
+
+      <div role="tabpanel" id="ex-changed" aria-labelledby="tab-changed" hidden>
+<pre><code><span class="c">-- Same product, different price in the two files</span>
+<span class="k">SELECT</span> catalog.ean, catalog.name, catalog.price, feed.supplier_price
+<span class="k">FROM</span> catalog
+<span class="k">JOIN</span> feed <span class="k">ON</span> catalog.ean = feed.barcode
+<span class="k">WHERE</span> catalog.price != feed.supplier_price</code></pre>
+        <div class="rows"><table>
+          <thead><tr><th>ean</th><th>name</th><th>price</th><th>supplier_price</th></tr></thead>
+          <tbody>
+            <tr><td>5200000000038</td><td>Ionis Lamp 138</td><td>20.98</td><td class="none">18.96</td></tr>
+            <tr><td>5200000000072</td><td>Calyx Stapler 172</td><td>31.54</td><td class="none">33.10</td></tr>
+            <tr><td>5200000000123</td><td>Dorvik Drive 223</td><td>50.41</td><td class="none">47.90</td></tr>
+          </tbody>
+        </table></div>
+        <p class="verdict"><i></i><span>Every query can be edited by hand <b>before it runs.</b></span></p>
+      </div>
+
+      <div role="tabpanel" id="ex-python" aria-labelledby="tab-python" hidden>
+<pre><code><span class="k">from</span> streaming_sql_engine <span class="k">import</span> Engine
+
+engine = Engine()
+engine.<span class="f">register_file</span>(<span class="s">"catalog"</span>, <span class="s">"catalog.csv"</span>)
+engine.<span class="f">register_file</span>(<span class="s">"feed"</span>, <span class="s">"feed.csv"</span>)
+
+rows = engine.<span class="f">query</span>(<span class="s">"""
+    SELECT catalog.ean, catalog.name
+    FROM catalog
+    LEFT JOIN feed ON catalog.ean = feed.barcode
+    WHERE feed.barcode IS NULL
+"""</span>)
+<span class="k">for</span> row <span class="k">in</span> rows:
+    <span class="f">print</span>(row)</code></pre>
+        <p class="verdict"><i></i><span>The app shows this script for whatever you asked: <b>"Do it in Python".</b></span></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="band" id="install">
+  <div class="wrap">
+    <h2>Three ways to run it</h2>
+    <p class="intro">One engine underneath. Take the app if you want buttons, the library if you write Python.</p>
+
+    <div class="chooser" data-tabs>
+      <div class="choices" role="tablist" aria-label="How to run it">
+        <button role="tab" aria-selected="true" aria-controls="way-app" id="tab-app">Windows app<span>Installer, no setup</span></button>
+        <button role="tab" aria-selected="false" aria-controls="way-lib" id="tab-lib" tabindex="-1">Python library<span>pip, any platform</span></button>
+        <button role="tab" aria-selected="false" aria-controls="way-web" id="tab-web" tabindex="-1">In the browser<span>Local web app</span></button>
+      </div>
+
+      <div>
+        <div class="choice-body" role="tabpanel" id="way-app" aria-labelledby="tab-app">
+          <h3>RowReaper for Windows</h3>
+          <p>One installer, 46 MB. It installs for your own Windows account, so it never asks for administrator rights, and it needs neither Python nor Rust.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.0/RowReaper-1.1.0.msi">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4-4-4M4 17h12"/></svg>
+              RowReaper-1.1.0.msi
+            </a>
+          </div>
+          <p class="fine">The installer is not code-signed yet. If Windows shows "Windows protected your PC", choose More info, then Run anyway.</p>
+        </div>
+
+        <div class="choice-body" role="tabpanel" id="way-lib" aria-labelledby="tab-lib" hidden>
+          <h3>Streaming SQL Engine for Python</h3>
+          <p>The library RowReaper is built on. Python 3.8 or newer, on Windows, macOS and Linux.</p>
+          <div class="command"><code>pip install streaming-sql-engine</code><button type="button" data-copy>Copy</button></div>
+          <p class="fine">The Rust speed-up for CSV files is built from a checkout: <code>pip install maturin</code>, then <code>cd native &amp;&amp; maturin develop --release</code>. Without it the same queries run in Python and return the same rows.</p>
+        </div>
+
+        <div class="choice-body" role="tabpanel" id="way-web" aria-labelledby="tab-web" hidden>
+          <h3>The same three steps in your browser</h3>
+          <p>A local web app that comes with the library. It opens in your browser but runs on your machine; nothing is uploaded.</p>
+          <div class="command"><code>pip install "streaming-sql-engine[app]"</code><button type="button" data-copy>Copy</button></div>
+          <div class="command"><code>sse-app</code><button type="button" data-copy>Copy</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Why RowReaper</h2>
+    <p class="intro">Excel stops at about a million rows. A database wants you to import first. RowReaper reads the files where they are and keeps only what you asked for.</p>
+    <dl class="reasons">
+      <div><dt>Any size</dt><dd>Files are read as a stream, never loaded whole. Two files of 100 million rows each, 12 GB together, were compared in under 1 GB of memory.</dd></div>
+      <div><dt>Private</dt><dd>Everything runs on your computer. No account, no upload, no server. Your files are only read, never changed.</dd></div>
+      <div><dt>No SQL needed</dt><dd>Choose how the files belong together and which rows you want with buttons. The app writes the query and shows it, so you can edit it if you like.</dd></div>
+      <div><dt>More than two files</dt><dd>Compare a catalog with a supplier feed, a warehouse list and a webshop export in one question.</dd></div>
+      <div><dt>Fast, on every core</dt><dd>The engine is written in Rust. The app proposes how many cores to use and lets you choose, so your computer stays usable while it works.</dd></div>
+      <div><dt>Free and open</dt><dd>MIT license. The app, the engine and this page are in one public repository.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="band" id="app">
+  <div class="wrap">
+    <h2>Three steps, start to finish</h2>
+    <p class="intro">No project to set up and nothing to import.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="say"><span class="count">1</span><h3>Add your files</h3><p>Excel sheets and CSV files, side by side. RowReaper shows the columns and a few rows of each. No files at hand? It makes sample files of any size, from a thousand rows to a billion.</p></div>
+        <img src="img/2-files.png" alt="The Files step with four sample files and their columns" width="1265" height="700" loading="lazy">
+      </div>
+      <div class="step">
+        <div class="say"><span class="count">2</span><h3>Say what you want to find</h3><p>Match the files on a shared column, pick the main file, and choose: rows found in every file, every row with what matches, or rows missing from the others. Add conditions with one click.</p></div>
+        <img src="img/4-question-missing.png" alt="The Question step asking for catalog rows missing from the other files" width="1265" height="700" loading="lazy">
+      </div>
+      <div class="step">
+        <div class="say"><span class="count">3</span><h3>Watch the rows arrive</h3><p>Results show up while the run is still going, with speed and memory measured live. Save everything as a CSV file, or take the same question as a Python script.</p></div>
+        <img src="img/5-result.png" alt="The Result step with rows found, speed, memory and a table of results" width="1265" height="700" loading="lazy">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="speed">
+  <div class="wrap">
+    <h2>Measured, not promised</h2>
+    <p class="intro">Timed in the installed app on one 8-core Windows machine. Your numbers will differ with your disk and processor.</p>
+    <div class="measured">
+      <div>
+        <table>
+          <caption>Two files, 100 million rows each (12 GB)</caption>
+          <thead><tr><th scope="col">Cores used</th><th scope="col">Time</th></tr></thead>
+          <tbody>
+            <tr><td>8 cores</td><td>40 s</td></tr>
+            <tr><td>4 cores</td><td>56 s</td></tr>
+            <tr><td>2 cores</td><td>89 s</td></tr>
+            <tr><td>1 core</td><td>156 s</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Memory stayed under 1 GB in every run.</p>
+      </div>
+      <div>
+        <table>
+          <caption>Four files, 1 million rows each</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            <tr><td>Time, 7 cores</td><td>0.6 s</td></tr>
+            <tr><td>Memory for the run</td><td>about 40 MB</td></tr>
+          </tbody>
+        </table>
+        <p class="note">If a file cannot be read by the Rust engine, the app falls back to a built-in one and says which engine ran.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="built">
+  <div class="wrap">
+    <h2>How it is built</h2>
+    <p class="intro">One engine, written once in Rust, serves both the Python library and the Windows app.</p>
+    <dl class="reasons">
+      <div><dt>The engine is Rust</dt><dd>Reading the files, filtering and joining happen in Rust, on as many cores as you allow. It lives in the library's <code>native/</code> folder.</dd></div>
+      <div><dt>The library is Python</dt><dd>Streaming SQL Engine parses the SQL, plans the joins and hands file queries to the Rust engine. Anything else Python can iterate over runs on its own streaming operators.</dd></div>
+      <div><dt>The app is C#</dt><dd>RowReaper is a .NET 10 desktop app (WPF), laid out by domain-driven design: the domain model, the use cases, the adapters and the screens are separate projects.</dd></div>
+      <div><dt>A C interface joins them</dt><dd>The Rust engine exposes a plain C interface (<code>native/src/capi.rs</code>). The app calls it directly, which is why the installed app needs no Python.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="library">
+  <div class="wrap library">
+    <div>
+      <h2>Underneath: Streaming SQL Engine</h2>
+      <p class="intro">An open-source Python library that joins data from anywhere in one SQL query, row by row, without a server or an import step.</p>
+      <ul>
+        <li><b>Any source.</b> PostgreSQL, MySQL, MongoDB, REST APIs, files: anything Python can iterate over becomes a table.</li>
+        <li><b>Streaming.</b> Rows flow through the joins one at a time, so memory stays flat as the data grows.</li>
+        <li><b>Rust where it counts.</b> CSV files are read, filtered and joined in Rust on every core.</li>
+      </ul>
+      <div class="actions">
+        <a class="button quiet" href="https://github.com/Ierofantis/streaming_sql_engine">Source on GitHub</a>
+        <a class="button quiet" href="https://pypi.org/project/streaming-sql-engine/">PyPI</a>
+      </div>
+    </div>
+    <div class="panel">
+<pre><code><span class="k">from</span> streaming_sql_engine <span class="k">import</span> Engine
+
+engine = Engine()
+
+<span class="c"># Any Python function that yields rows is a table</span>
+engine.<span class="f">register</span>(<span class="s">"users"</span>, postgres_users)
+engine.<span class="f">register</span>(<span class="s">"orders"</span>, mysql_orders)
+
+query = <span class="s">"""
+    SELECT users.name, users.email, orders.total
+    FROM users
+    JOIN orders ON users.id = orders.user_id
+    WHERE orders.total &gt; 100
+"""</span>
+
+<span class="k">for</span> row <span class="k">in</span> engine.<span class="f">query</span>(query):
+    <span class="f">print</span>(row)</code></pre>
+      <p class="verdict"><i></i><span>Two databases, <b>one query</b>, no import.</span></p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="30" width="27" height="7" rx="3.5" fill="#6aa9e4"/><rect x="16" y="40" width="25" height="7" rx="3.5" fill="#55c08e"/><rect x="10" y="50" width="17" height="7" rx="3.5" fill="#dba243"/><path d="M45 11 53 55" stroke="#b0a79b" stroke-width="4" stroke-linecap="round"/><path d="M48 9C30 3 14 9 7 25c10-8 24-10 39-7z" fill="#efe8dc"/></svg>
+      RowReaper
+    </a>
+    <span>MIT license · by Theodore P.</span>
+    <nav aria-label="Links">
+      <a href="https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.0/RowReaper-1.1.0.msi">Download</a>
+      <a href="https://github.com/Ierofantis/streaming_sql_engine">GitHub</a>
+      <a href="https://pypi.org/project/streaming-sql-engine/">PyPI</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+// Tabs: click or arrow keys.
+document.querySelectorAll('[data-tabs]').forEach(function (group) {
+  var tabs = Array.prototype.slice.call(group.querySelectorAll('[role="tab"]'));
+  function choose(tab, focus) {
+    tabs.forEach(function (other) {
+      var on = other === tab;
+      other.setAttribute('aria-selected', on);
+      other.tabIndex = on ? 0 : -1;
+      document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+  }
+  tabs.forEach(function (tab, at) {
+    tab.addEventListener('click', function () { choose(tab); });
+    tab.addEventListener('keydown', function (event) {
+      var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      choose(tabs[(at + step + tabs.length) % tabs.length], true);
+    });
+  });
+});
+// Copy a command.
+document.querySelectorAll('[data-copy]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var text = button.previousElementSibling.textContent;
+    var done = function (label) { button.textContent = label; setTimeout(function () { button.textContent = 'Copy'; }, 1600); };
+    if (!navigator.clipboard) return done('Select it');
+    navigator.clipboard.writeText(text).then(function () { done('Copied'); }, function () { done('Select it'); });
+  });
+});
+</script>
+</body>
+</html>

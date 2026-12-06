@@ -1,31 +1,31 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Installs for the person who runs it, in their own profile: no administrator rights are asked for. -->
-  <Package Name="Streaming SQL" Manufacturer="Theodore P." Version="$(var.Version)" Scope="perUser"
+  <Package Name="RowReaper" Manufacturer="Theodore P." Version="$(var.Version)" Scope="perUser"
            UpgradeCode="6f0f4f0a-3f0b-4e6e-9a55-6b6c7b1f2d41">
     <SummaryInformation Description="Answer questions about Excel and CSV files" />
     <Icon Id="AppIcon" SourceFile="../src/StreamingSql.Desktop/app.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Streaming SQL is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of RowReaper is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="Streaming SQL" />
+        <Directory Id="INSTALLFOLDER" Name="RowReaper" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="DesktopFolder" />
 
-    <Feature Id="Main" Title="Streaming SQL">
-      <Component Id="App" Directory="INSTALLFOLDER" Guid="b3a1d1c2-58d0-4f0f-8a51-0c5d2f6a7e11">
-        <RegistryValue Root="HKCU" Key="Software\StreamingSql" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
-        <File Id="Exe" Source="publish\StreamingSql.exe" />
-        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Streaming SQL"
+    <Feature Id="Main" Title="RowReaper">
+      <Component Id="App" Directory="INSTALLFOLDER" Guid="4c7e9a52-1d3b-4a86-b0f4-7e2a9c5d8f13">
+        <RegistryValue Root="HKCU" Key="Software\RowReaper" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="Exe" Source="publish\RowReaper.exe" />
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="RowReaper"
                   Description="Answer questions about Excel and CSV files"
-                  Target="[INSTALLFOLDER]StreamingSql.exe" WorkingDirectory="INSTALLFOLDER" />
-        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Streaming SQL"
+                  Target="[INSTALLFOLDER]RowReaper.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="RowReaper"
                   Description="Answer questions about Excel and CSV files"
-                  Target="[INSTALLFOLDER]StreamingSql.exe" WorkingDirectory="INSTALLFOLDER" />
+                  Target="[INSTALLFOLDER]RowReaper.exe" WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       </Component>
     </Feature>

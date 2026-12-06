@@ -8,8 +8,8 @@ public sealed class AppFolders
     public AppFolders(string? home = null)
     {
         Home = home
-            ?? Environment.GetEnvironmentVariable("STREAMING_SQL_HOME")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StreamingSql");
+            ?? Environment.GetEnvironmentVariable("ROWREAPER_HOME")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RowReaper");
     }
 
     public string Samples => Folder("samples");

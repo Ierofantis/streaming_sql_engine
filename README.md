@@ -166,7 +166,7 @@ How the Rust code works, step by step: [docs/rust-kernels.md](docs/rust-kernels.
 
 ---
 
-## The desktop app
+## RowReaper, the desktop app
 
 The same three steps as a Windows program, in `desktop/`: C# (.NET 10, WPF) on top of this library's Rust engine, with a choice of how many cores a run uses, sample files of any size and an installer. It needs neither Python nor Rust once installed. See [desktop/README.md](desktop/README.md).
 

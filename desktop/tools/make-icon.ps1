@@ -1,5 +1,5 @@
 # Draws the app's icon and writes src\StreamingSql.Desktop\app.ico (and docs\icon.png to look at).
-# Three rows on their way through, in the colours of the app, on its dark panel.
+# RowReaper: a scythe over three rows, in the colours of the app, on its dark panel.
 #   powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -29,12 +29,22 @@ function New-Picture([int]$size) {
     $edge = New-Object System.Drawing.Pen ([System.Drawing.ColorTranslator]::FromHtml('#3d4860')), 1.5
     $g.DrawPath($edge, (New-Rounded 1.75 1.75 60.5 60.5 13.25))
 
-    # colour, left, top, width
-    $rows = @(@('#4f97d8', 12, 14, 32), @('#3fae7b', 20, 27.5, 32), @('#c98f2e', 12, 41, 22))
+    # The rows: colour, left, top, width.
+    $rows = @(@('#4f97d8', 10, 30, 27), @('#3fae7b', 16, 40, 25), @('#c98f2e', 10, 50, 17))
     foreach ($row in $rows) {
         $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml($row[0]))
-        $g.FillPath($brush, (New-Rounded $row[1] $row[2] $row[3] 9 4.5))
+        $g.FillPath($brush, (New-Rounded $row[1] $row[2] $row[3] 7 3.5))
     }
+
+    # The scythe that reaps them: a handle down the right side, a blade sweeping left over the rows.
+    $handle = New-Object System.Drawing.Pen ([System.Drawing.ColorTranslator]::FromHtml('#a3aec2')), 4
+    $handle.StartCap = 'Round'; $handle.EndCap = 'Round'
+    $g.DrawLine($handle, 45, 11, 53, 55)
+    $blade = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $blade.AddBezier(48, 9, 30, 3, 14, 9, 7, 25)
+    $blade.AddBezier(7, 25, 17, 17, 31, 15, 46, 18)
+    $blade.CloseFigure()
+    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#e6eaf2'))), $blade)
     $g.Dispose()
     $bitmap
 }

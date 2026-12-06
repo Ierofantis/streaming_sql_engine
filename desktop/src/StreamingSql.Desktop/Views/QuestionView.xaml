@@ -17,7 +17,7 @@
                 <TextBlock Style="{StaticResource H1}" Text="What do you want to find?"/>
                 <TextBlock Style="{StaticResource Lead}" Margin="0,8,0,22" Text="{Binding Lead}"/>
 
-                <Border Style="{StaticResource PanelBox}" Padding="3" HorizontalAlignment="Left">
+                <Border Style="{StaticResource PanelBox}" Padding="3" HorizontalAlignment="Left" Visibility="{Binding ShowPanes, Converter={StaticResource Show}}">
                     <ItemsControl ItemsSource="{Binding Panes}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>

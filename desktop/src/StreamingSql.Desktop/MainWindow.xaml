@@ -16,7 +16,7 @@
 
         <Border Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <Grid Margin="16,0">
-                <TextBlock Text="Streaming SQL" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                <TextBlock Text="RowReaper" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                 <ItemsControl ItemsSource="{Binding Steps}" HorizontalAlignment="Center" VerticalAlignment="Center" AlternationCount="3" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>

@@ -1,4 +1,4 @@
-# Streaming SQL Desktop
+# RowReaper
 
 A Windows desktop app that answers questions about Excel and CSV files in three steps:
 choose the files, say what you want to find, watch the rows arrive. It is the desktop
@@ -17,8 +17,9 @@ From this folder (`desktop`), with the .NET 10 SDK:
     dotnet run --project src/StreamingSql.Desktop -c Release -- --tour docs/tour
                                                   # the app walks itself through and saves screenshots
 
-Asking in plain language needs a license key (see below) and an OpenAI key: paste them in step 2 (the OpenAI key is kept encrypted for
-your Windows account), or set `OPENAI_API_KEY`. Picking with buttons needs no key.
+The question is put with buttons, and the query they write can be edited by hand.
+Asking in plain language (through OpenAI, with a license key) is built but switched
+off for now: set `QuestionViewModel.AskInWordsOffered` to `true` to show it again.
 
 ## How it is put together (domain-driven design)
 
@@ -79,13 +80,13 @@ only the maker has; the app holds the public half and checks keys offline.
 The signing key is at `%USERPROFILE%\.streaming-sql\license-signing-key.pem`, outside
 this folder. Keep it private and back it up: without it no new keys can be made, and
 with it anyone can make them. The customer pastes the key in step 2 under
-"Describe it in words"; it is saved in `%LOCALAPPDATA%\StreamingSql\license.key`.
+"Describe it in words"; it is saved in `%LOCALAPPDATA%\RowReaper\license.key`.
 
 ## Installer
 
     powershell -ExecutionPolicy Bypass -File installer\build.ps1
 
-writes `installer\StreamingSql-<version>.msi` (about 46 MB). It installs for the
+writes `installer\RowReaper-<version>.msi` (about 46 MB). It installs for the
 current user without administrator rights, needs no .NET on the computer, adds Start
 menu and desktop shortcuts, and uninstalls from Windows Settings. A newer version
 installs over an older one; the version comes from `StreamingSql.Desktop.csproj`.

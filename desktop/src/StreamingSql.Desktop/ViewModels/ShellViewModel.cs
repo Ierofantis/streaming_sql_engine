@@ -91,7 +91,7 @@ public sealed class ShellViewModel : Observable
     public bool IsQuestion => !GuideOpen && Step == 2;
     public bool IsResult => !GuideOpen && Step == 3;
     public string GuideLabel => GuideOpen ? "Back to the app" : "Do it in Python";
-    public string Title => $"{(GuideOpen ? "Do it in Python" : Titles[Step - 1])} · Streaming SQL";
+    public string Title => $"{(GuideOpen ? "Do it in Python" : Titles[Step - 1])} · RowReaper";
 
     public string? Banner
     {
