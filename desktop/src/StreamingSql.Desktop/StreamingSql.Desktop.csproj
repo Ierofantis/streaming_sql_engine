@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\StreamingSql.Application\StreamingSql.Application.csproj" />
+    <ProjectReference Include="..\StreamingSql.Infrastructure\StreamingSql.Infrastructure.csproj" />
+    <ProjectReference Include="..\StreamingSql.Domain\StreamingSql.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>StreamingSql</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Streaming SQL</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+
+</Project>

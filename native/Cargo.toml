@@ -9,8 +9,15 @@ license = "MIT"
 name = "sse_native"
 crate-type = ["cdylib"]
 
+[features]
+# python: the Python module (what the wheel is). capi: a plain C interface to
+# the file query, for other programs; with --no-default-features it needs no Python.
+default = ["python"]
+python = ["dep:pyo3"]
+capi = []
+
 [dependencies]
-pyo3 = { version = "0.30", features = ["abi3-py39"] }
+pyo3 = { version = "0.30", features = ["abi3-py39"], optional = true }
 csv = "1.4"
 csv-core = "0.1"
 memchr = "2.8"

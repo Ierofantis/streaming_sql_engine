@@ -1,0 +1,33 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Installs for the person who runs it, in their own profile: no administrator rights are asked for. -->
+  <Package Name="Streaming SQL" Manufacturer="Theodore P." Version="$(var.Version)" Scope="perUser"
+           UpgradeCode="6f0f4f0a-3f0b-4e6e-9a55-6b6c7b1f2d41">
+    <SummaryInformation Description="Answer questions about Excel and CSV files" />
+    <Icon Id="AppIcon" SourceFile="../src/StreamingSql.Desktop/app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Streaming SQL is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Streaming SQL" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="Streaming SQL">
+      <Component Id="App" Directory="INSTALLFOLDER" Guid="b3a1d1c2-58d0-4f0f-8a51-0c5d2f6a7e11">
+        <RegistryValue Root="HKCU" Key="Software\StreamingSql" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="Exe" Source="publish\StreamingSql.exe" />
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Streaming SQL"
+                  Description="Answer questions about Excel and CSV files"
+                  Target="[INSTALLFOLDER]StreamingSql.exe" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Streaming SQL"
+                  Description="Answer questions about Excel and CSV files"
+                  Target="[INSTALLFOLDER]StreamingSql.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

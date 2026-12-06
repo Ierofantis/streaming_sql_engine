@@ -166,6 +166,14 @@ How the Rust code works, step by step: [docs/rust-kernels.md](docs/rust-kernels.
 
 ---
 
+## The desktop app
+
+The same three steps as a Windows program, in `desktop/`: C# (.NET 10, WPF) on top of this library's Rust engine, with a choice of how many cores a run uses, sample files of any size and an installer. It needs neither Python nor Rust once installed. See [desktop/README.md](desktop/README.md).
+
+![The desktop app](desktop/docs/5-result.png)
+
+---
+
 ## CSV files at Rust speed
 
 Register a CSV or TSV file by its path and query it with the same SQL. When every table of a query is such a file and the Rust extension is installed, Rust reads the files, filters and joins on every core, and hands the rows to Python in batches:

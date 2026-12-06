@@ -1,0 +1,15 @@
+bin/
+obj/
+.tour/
+.vs/
+*.user
+.env
+openai.key
+installer/publish/
+installer/.wix/
+*.msi
+*.wixpdb
+*.pem
+license.key
+native/target/
+native/bin/

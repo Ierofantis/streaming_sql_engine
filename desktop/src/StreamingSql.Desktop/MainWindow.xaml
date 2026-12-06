@@ -1,0 +1,65 @@
+<Window x:Class="StreamingSql.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:StreamingSql.Desktop.Views"
+        Title="{Binding Title}" Icon="app.ico" Width="1280" Height="860" MinWidth="940" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        FontFamily="{StaticResource Ui}" FontSize="13" UseLayoutRounding="True"
+        AllowDrop="True" Drop="OnDrop">
+    <Grid Background="{StaticResource Bg}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <Grid Margin="16,0">
+                <TextBlock Text="Streaming SQL" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                <ItemsControl ItemsSource="{Binding Steps}" HorizontalAlignment="Center" VerticalAlignment="Center" AlternationCount="3" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <Rectangle x:Name="Rule" Width="28" Height="1" Fill="{StaticResource LineStrong}" Margin="4,0" VerticalAlignment="Center"/>
+                                <Button Style="{StaticResource StepTab}"/>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Badge}" Value="1">
+                                    <Setter TargetName="Rule" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Style="{StaticResource BtnQuiet}" HorizontalAlignment="Right" Command="{Binding ToggleGuide}" Content="{Binding GuideLabel}"/>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{StaticResource RedWash}" BorderBrush="{StaticResource Red}" BorderThickness="0,0,0,1"
+                Visibility="{Binding HasBanner, Converter={StaticResource Show}}">
+            <Grid Margin="16,9">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE7BA;" Style="{StaticResource Glyph}" FontSize="14" Foreground="{StaticResource Red}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="1" Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Style="{StaticResource BtnIcon}" Content="&#xE711;" Command="{Binding DismissBanner}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss message" VerticalAlignment="Top"/>
+            </Grid>
+        </Border>
+
+        <v:FilesView Grid.Row="2" DataContext="{Binding Files}"
+                     Visibility="{Binding DataContext.IsFiles, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}"/>
+        <v:QuestionView Grid.Row="2" DataContext="{Binding Question}"
+                        Visibility="{Binding DataContext.IsQuestion, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}"/>
+        <v:ResultView Grid.Row="2" DataContext="{Binding Result}"
+                      Visibility="{Binding DataContext.IsResult, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}"/>
+        <v:GuideView Grid.Row="2" DataContext="{Binding Guide}"
+                     Visibility="{Binding DataContext.GuideOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}"/>
+    </Grid>
+</Window>

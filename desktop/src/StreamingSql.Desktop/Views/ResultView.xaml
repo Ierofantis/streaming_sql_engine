@@ -1,0 +1,217 @@
+<UserControl x:Class="StreamingSql.Desktop.Views.ResultView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:StreamingSql.Desktop.Controls">
+    <UserControl.Resources>
+        <Style x:Key="StatName" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="28"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="StatUnit" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Margin" Value="6,0,0,5"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+        </Style>
+        <Style x:Key="PanelHead" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <Grid Margin="24,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Margin="0,1,10,0" VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource LineStrong}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="running"><Setter Property="Fill" Value="{StaticResource Blue}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="done"><Setter Property="Fill" Value="{StaticResource Green}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="failed"><Setter Property="Fill" Value="{StaticResource Red}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="stopped"><Setter Property="Fill" Value="{StaticResource Amber}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding Status}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Style="{StaticResource BtnQuiet}" Command="{Binding Back}" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE76B;" Style="{StaticResource Glyph}" FontSize="10" Margin="0,1,8,0"/>
+                            <TextBlock Text="Change the question"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Cores" Style="{StaticResource Word}" ToolTip="{Binding Shell.CoresHint}"/>
+                    <ComboBox ItemsSource="{Binding Shell.CoreChoices}" SelectedItem="{Binding Shell.Cores}" Width="170" Margin="0,0,10,0"
+                              ToolTip="{Binding Shell.CoresHint}" AutomationProperties.Name="Cores a run may use"/>
+                    <Button Style="{StaticResource BtnPrimary}" Command="{Binding RunOrStop}" MinWidth="118">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding RunGlyph}" Style="{StaticResource Glyph}" FontSize="11" Margin="0,1,8,0"/>
+                            <TextBlock Text="{Binding RunLabel}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="24,16,24,28" MaxWidth="1480">
+                <UniformGrid Columns="4" Margin="-4,0">
+                    <Border Style="{StaticResource PanelBox}" Padding="16,12" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource StatName}" Text="Rows found"/>
+                            <TextBlock Style="{StaticResource StatValue}" Text="{Binding Rows}"/>
+                            <TextBlock Style="{StaticResource Meta}" Text="{Binding RowsSub}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelBox}" Padding="16,12" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource StatName}" Text="Speed"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource StatValue}" Text="{Binding Rate}"/>
+                                <TextBlock Style="{StaticResource StatUnit}" Text="rows/s"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Meta}" Text="Rows returned per second"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelBox}" Padding="16,12" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource StatName}" Text="Memory"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource StatValue}" Text="{Binding Memory}"/>
+                                <TextBlock Style="{StaticResource StatUnit}" Text="MB"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Meta}" Text="{Binding MemorySub}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelBox}" Padding="16,12" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource StatName}" Text="Time"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource StatValue}" Text="{Binding Time}"/>
+                                <TextBlock Style="{StaticResource StatUnit}" Text="{Binding TimeUnit}"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Meta}" Text="{Binding TimeSub}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <UniformGrid Columns="2" Margin="-4,8,-4,0">
+                    <Border Style="{StaticResource PanelBox}" Margin="4,0">
+                        <StackPanel>
+                            <Border Style="{StaticResource PanelHead}" Padding="14,9">
+                                <Grid>
+                                    <TextBlock Text="Speed" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Rows returned per second" Style="{StaticResource Meta}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Border>
+                            <c:LineChart Height="170" Margin="4,6,4,4" Points="{Binding RatePoints}" Stroke="{StaticResource Blue}" Unit="rows/s"
+                                         AutomationProperties.Name="Rows returned per second over the time of the run"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource PanelBox}" Margin="4,0">
+                        <StackPanel>
+                            <Border Style="{StaticResource PanelHead}" Padding="14,9">
+                                <Grid>
+                                    <TextBlock Text="Memory" FontWeight="SemiBold"/>
+                                    <TextBlock Text="MB used by this run alone" Style="{StaticResource Meta}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Border>
+                            <c:LineChart Height="170" Margin="4,6,4,4" Points="{Binding MemoryPoints}" Stroke="{StaticResource Purple}" Unit="MB"
+                                         AutomationProperties.Name="Memory in megabytes over the time of the run"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource PanelBox}" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="360"/>
+                        </Grid.RowDefinitions>
+                        <Border Style="{StaticResource PanelHead}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" Margin="4,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate><Button Style="{StaticResource Tab}"/></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Grid.Column="1" Text="{Binding TableNote}" Style="{StaticResource Meta}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0"
+                                           Visibility="{Binding ShowGrid, Converter={StaticResource Show}}"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Button Height="26" Padding="10,0" Content="{Binding CopyLabel}" Command="{Binding Copy}" Visibility="{Binding ShowCode, Converter={StaticResource Show}}"/>
+                                    <Button Height="26" Padding="10,0" Command="{Binding Save}" Visibility="{Binding CanSave, Converter={StaticResource Show}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,1,7,0"/>
+                                            <TextBlock Text="Save as CSV"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <c:RowsGrid Grid.Row="1" ColumnNames="{Binding Columns}" ItemsSource="{Binding FirstRows}"
+                                    Visibility="{Binding ShowGrid, Converter={StaticResource Show}}" AutomationProperties.Name="Rows of the result"/>
+                        <TextBlock Grid.Row="1" Text="Run a query to see its rows here." Foreground="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding ShowEmpty, Converter={StaticResource Show}}"/>
+                        <TextBox Grid.Row="1" Style="{StaticResource Code}" Text="{Binding Query, Mode=OneWay}" Visibility="{Binding ShowQuery, Converter={StaticResource Show}}"/>
+                        <TextBox Grid.Row="1" Style="{StaticResource Code}" Text="{Binding Python, Mode=OneWay}" Visibility="{Binding ShowPython, Converter={StaticResource Show}}"/>
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource PanelBox}" Margin="0,8,0,0" Visibility="{Binding HasHistory, Converter={StaticResource Show}}">
+                    <StackPanel>
+                        <Border Style="{StaticResource PanelHead}" Padding="14,9">
+                            <Grid>
+                                <TextBlock Text="Earlier runs" FontWeight="SemiBold"/>
+                                <TextBlock Text="Take a query up again to change it or run it once more." Style="{StaticResource Meta}" HorizontalAlignment="Right"/>
+                            </Grid>
+                        </Border>
+                        <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding History}" MaxHeight="240" AutomationProperties.Name="Earlier runs">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Started" Binding="{Binding Started}"/>
+                                <DataGridTextColumn Header="Query" Binding="{Binding Query}" Width="*"/>
+                                <DataGridTextColumn Header="Rows found" Binding="{Binding Rows}"/>
+                                <DataGridTextColumn Header="Time" Binding="{Binding Time}"/>
+                                <DataGridTextColumn Header="Rows/s" Binding="{Binding Rate}"/>
+                                <DataGridTextColumn Header="Peak memory" Binding="{Binding Peak}"/>
+                                <DataGridTextColumn Header="Engine · cores" Binding="{Binding Engine}"/>
+                                <DataGridTextColumn Header="State" Binding="{Binding State}"/>
+                                <DataGridTemplateColumn Header="">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource BtnQuiet}" Height="20" Padding="4,0" Content="Take up again" Command="{Binding Reuse}"
+                                                    FontFamily="{StaticResource Ui}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

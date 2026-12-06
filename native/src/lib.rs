@@ -19,6 +19,12 @@
 //!
 //! `FileQuery` runs the scan, filter and join part of a SQL query over
 //! delimited files and hands the result rows to Python in batches.
+//!
+//! Features: `python` (the default) builds the Python module. `capi` adds a
+//! plain C interface to the file query, see `capi.rs`; built without `python`
+//! the library needs no Python at all.
+
+#![cfg_attr(not(feature = "python"), allow(dead_code, unused_imports))]
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -32,9 +38,15 @@ use std::time::{Duration, Instant};
 
 use csv::{ByteRecord, ReaderBuilder, Terminator, WriterBuilder};
 use memmap2::Mmap;
+#[cfg(feature = "python")]
 use pyo3::exceptions::{PyIOError, PyValueError};
+#[cfg(feature = "python")]
 use pyo3::prelude::*;
+#[cfg(feature = "python")]
 use pyo3::types::{PyDict, PyList, PyNone, PyString};
+
+#[cfg(feature = "capi")]
+mod capi;
 
 const IO_BUFFER: usize = 1 << 20;
 const SAMPLE_CELL_CHARS: usize = 160;
@@ -51,6 +63,7 @@ type KeyRange = (Option<Vec<u8>>, Option<Vec<u8>>);
 
 enum Failure {
     Message(String),
+    #[cfg(feature = "python")]
     Python(PyErr),
 }
 
@@ -60,12 +73,14 @@ impl From<String> for Failure {
     }
 }
 
+#[cfg(feature = "python")]
 impl From<PyErr> for Failure {
     fn from(error: PyErr) -> Self {
         Failure::Python(error)
     }
 }
 
+#[cfg(feature = "python")]
 impl From<Failure> for PyErr {
     fn from(failure: Failure) -> Self {
         match failure {
@@ -438,6 +453,7 @@ struct Totals {
     out: u64,
 }
 
+#[cfg(feature = "python")]
 struct Job<'j, 'py> {
     path_a: &'j str,
     path_b: &'j str,
@@ -454,6 +470,7 @@ struct Job<'j, 'py> {
     sample_rows: usize,
 }
 
+#[cfg(feature = "python")]
 impl Job<'_, '_> {
     #[allow(clippy::too_many_arguments)]
     fn report(
@@ -482,6 +499,7 @@ impl Job<'_, '_> {
 
 // ------------------------------------------------------------- one thread
 
+#[cfg(feature = "python")]
 fn run_sequential(job: &Job) -> Result<Totals, Failure> {
     let open = |path: &str, delimiter: u8| -> Result<csv::Reader<File>, String> {
         let file = File::open(path).map_err(|e| format!("Cannot open {path}: {e}"))?;
@@ -788,6 +806,7 @@ fn run_part(
     let error = match outcome {
         Ok(()) => None,
         Err(Failure::Message(message)) => Some(message),
+        #[cfg(feature = "python")]
         Err(Failure::Python(error)) => Some(error.to_string()),
     };
     let totals = Totals {
@@ -838,6 +857,7 @@ fn in_order(last: &mut Option<Vec<u8>>, keys: KeyRange) -> bool {
     ok
 }
 
+#[cfg(feature = "python")]
 fn run_parallel(job: &Job, threads: usize) -> Result<Totals, Parallel> {
     let a = Layout::open(job.path_a, job.key_a, job.delimiter_a, threads).map_err(Parallel::Fallback)?;
     let b = Layout::open(job.path_b, job.key_b, job.delimiter_b, threads).map_err(Parallel::Fallback)?;
@@ -1392,6 +1412,7 @@ struct IndexTotals {
     index_bytes: usize,
 }
 
+#[cfg(feature = "python")]
 fn run_index_join(job: &Job, threads: usize) -> Result<IndexTotals, Failure> {
     let a = Layout::open(job.path_a, job.key_a, job.delimiter_a, threads)?;
     let b = Layout::open(job.path_b, job.key_b, job.delimiter_b, threads)?;
@@ -2026,10 +2047,12 @@ fn query_worker(shared: Arc<QueryShared>) {
     }
 }
 
+#[cfg(feature = "python")]
 fn item<'py>(spec: &Bound<'py, PyAny>, at: usize) -> PyResult<Bound<'py, PyAny>> {
     spec.get_item(at)
 }
 
+#[cfg(feature = "python")]
 fn column_index(tables: &[Layout], paths: &[String], table: usize, name: &str) -> PyResult<usize> {
     let layout = tables
         .get(table)
@@ -2041,6 +2064,7 @@ fn column_index(tables: &[Layout], paths: &[String], table: usize, name: &str) -
 /// ("col", table, name), ("text", value), ("int", digits), ("float", value),
 /// ("cmp", op, left, right), ("and", left, right), ("or", left, right),
 /// ("not", inner), ("isnull", table, name), ("in", needle, [options]).
+#[cfg(feature = "python")]
 fn parse_expr(spec: &Bound<'_, PyAny>, tables: &[Layout], paths: &[String]) -> PyResult<Expr> {
     let kind: String = item(spec, 0)?.extract()?;
     let child = |at: usize| -> PyResult<Box<Expr>> { Ok(Box::new(parse_expr(&item(spec, at)?, tables, paths)?)) };
@@ -2111,6 +2135,7 @@ fn parse_expr(spec: &Bound<'_, PyAny>, tables: &[Layout], paths: &[String]) -> P
 ///
 /// `next_batch()` returns the next list of row dictionaries, in the order of
 /// the first table, or None at the end. Values are text; an empty cell is None.
+#[cfg(feature = "python")]
 #[pyclass]
 struct FileQuery {
     shared: Arc<QueryShared>,
@@ -2124,6 +2149,7 @@ struct FileQuery {
     merge_joins: usize,
 }
 
+#[cfg(feature = "python")]
 impl FileQuery {
     fn shutdown(&mut self) {
         self.shared.flow.lock().unwrap().stop = true;
@@ -2162,12 +2188,14 @@ impl FileQuery {
     }
 }
 
+#[cfg(feature = "python")]
 impl Drop for FileQuery {
     fn drop(&mut self) {
         self.shutdown();
     }
 }
 
+#[cfg(feature = "python")]
 #[pymethods]
 impl FileQuery {
     #[new]
@@ -2360,6 +2388,7 @@ impl FileQuery {
 
 // ----------------------------------------------------------------- Python
 
+#[cfg(feature = "python")]
 fn delimiter_byte(delimiter: &str) -> PyResult<u8> {
     match delimiter.as_bytes() {
         [byte] => Ok(*byte),
@@ -2370,7 +2399,7 @@ fn delimiter_byte(delimiter: &str) -> PyResult<u8> {
 }
 
 /// Number of threads `merge_join` uses when `threads` is 0.
-#[pyfunction]
+#[cfg_attr(feature = "python", pyfunction)]
 fn default_threads() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
@@ -2387,6 +2416,7 @@ fn default_threads() -> usize {
 ///
 /// Returns a dict with a_rows, b_rows, joined, out, threads and, when the
 /// parallel path handed over to one thread, the reason in "fallback".
+#[cfg(feature = "python")]
 #[pyfunction]
 #[pyo3(signature = (path_a, path_b, key_a, key_b, mode, out_path, header, out_columns, pairs,
                     delimiter_a=",", delimiter_b=",", progress=None, sample_rows=40, threads=1))]
@@ -2466,6 +2496,7 @@ fn merge_join<'py>(
 /// threads: 0 uses every core.
 ///
 /// Returns a dict with probe_rows, build_rows, joined, out, threads, index_bytes.
+#[cfg(feature = "python")]
 #[pyfunction]
 #[pyo3(signature = (path_a, path_b, key_a, key_b, mode, out_path, header, out_columns, pairs,
                     delimiter_a=",", delimiter_b=",", progress=None, sample_rows=40, threads=0))]
@@ -2672,6 +2703,7 @@ fn sort_layout(layout: &Layout, out_path: &str, threads: usize) -> Result<u64, S
 ///
 /// threads: 0 uses every core.
 /// Returns a dict with rows and threads.
+#[cfg(feature = "python")]
 #[pyfunction]
 #[pyo3(signature = (path, key, out_path, delimiter=",", threads=0))]
 fn sort_file<'py>(
@@ -2756,6 +2788,7 @@ fn excel_cell_text(cell: &calamine::Data, out: &mut String) {
 }
 
 /// The names of the sheets of a workbook, in order.
+#[cfg(feature = "python")]
 #[pyfunction]
 fn excel_sheets(path: &str) -> PyResult<Vec<String>> {
     use calamine::Reader;
@@ -2768,6 +2801,7 @@ fn excel_sheets(path: &str) -> PyResult<Vec<String>> {
 ///
 /// The first row that is not empty is the header; its width is the width
 /// of the table. Rows that are empty across that width are left out.
+#[cfg(feature = "python")]
 #[pyfunction]
 #[pyo3(signature = (path, out_path, sheet=None))]
 fn excel_to_csv<'py>(
@@ -2860,6 +2894,7 @@ fn excel_to_csv<'py>(
     Ok(result)
 }
 
+#[cfg(feature = "python")]
 #[pymodule]
 fn sse_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(merge_join, module)?)?;
