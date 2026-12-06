@@ -310,9 +310,8 @@ class LookupJoinIterator:
             try:
                 left_key_value = self._get_key_value(self._left_row, self.left_key)
             except KeyError:
-                # Join key not found in left row, skip this row
-                self._left_row = None
-                continue
+                # The key's table had no match in an earlier LEFT JOIN: the key is NULL.
+                left_key_value = None
             
             # Skip rows with None join keys (can't join on None)
             if left_key_value is None:
@@ -531,10 +530,8 @@ class MergeJoinIterator:
                 return  # the right side is finished; nothing further can match
 
     def _get_key_value(self, row, key):
-        """Extract join key value from a row."""
-        if key in row:
-            return row[key]
-        raise KeyError(f"Join key {key} not found in row")
+        """The join key of a row; None when its table had no match in an earlier LEFT JOIN."""
+        return row.get(key)
 
 
 def _extract_column_from_key(key):

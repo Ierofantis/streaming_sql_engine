@@ -102,9 +102,14 @@ class Engine:
             "on_index_progress": on_index_progress
         }
 
-    def register_file(self, table_name, path, delimiter=None, ordered_by=None):
+    def register_file(self, table_name, path, delimiter=None, ordered_by=None, sheet=None):
         """
-        Register a CSV or TSV file as a table.
+        Register a CSV or TSV file, or a sheet of an Excel workbook, as a table.
+
+        An Excel sheet (.xlsx, .xlsm, and with the Rust extension .xlsb, .xls
+        and .ods) is written out once as CSV, in Rust when the extension is
+        installed, and the query then reads that CSV like any other file
+        table. The copy is reused until the workbook changes.
 
         The first line is the header. Every value is text, as it stands in
         the file, and an empty cell is None (NULL): compare with a number
@@ -125,12 +130,14 @@ class Engine:
                 sorted by their join columns, then runs as a merge join: no
                 index is built, so memory stays flat. sort_file() writes a
                 sorted copy of a file.
+            sheet: For an Excel workbook, the sheet name or its position
+                counting from 0; the first sheet when omitted
         """
         from .core.files import describe_file, read_rows
 
-        file = describe_file(path, delimiter)
+        file = describe_file(path, delimiter, sheet)
         if ordered_by is not None and ordered_by not in file["columns"]:
-            raise ValueError(f"Column '{ordered_by}' not found in {file['path']}. "
+            raise ValueError(f"Column '{ordered_by}' not found in {file.get('source', file['path'])}. "
                              f"Available columns: {', '.join(file['columns'])}")
 
         def source_fn():

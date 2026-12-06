@@ -69,7 +69,7 @@ for row in engine.query(query):
 
 ## The app
 
-A local web app that runs the engine on your own files: add CSV, TSV, JSONL or Excel files as tables, write SQL (or ask for it in plain language) and watch the query run. Nothing is uploaded; it runs on your machine and opens in your browser.
+A local web app that puts the engine behind three screens: add your files, say what you want, get the result. Nothing is uploaded; it runs on your machine and opens in your browser.
 
 ```bash
 pip install "streaming-sql-engine[app]"
@@ -78,49 +78,28 @@ sse-app                          # or: python -m streaming_sql_engine.app
 
 From a source checkout: `python run_app.py`.
 
-![The app after four runs of one query: Rust, lookup join, MMAP join and merge join side by side](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-sql.png)
+**1. Files.** Choose Excel or CSV files, as many as you need (up to 12), or create two sample files to try it out. Each file shows its size, rows and columns and a preview of its first rows. A workbook with several sheets lets you pick the sheet.
 
-1. Add your files. Each one becomes a table with a name you choose; its columns appear as buttons that insert `table.column` into the query.
-2. Write the query, start from a ready-made comparison of the first two tables (rows in both, rows only in one of them), or describe what you want in plain language and press "Write the SQL".
-3. The query is checked as you type, with a message that says what to change.
-4. Press Run (Ctrl+Enter). Rows, throughput and memory update live and the result downloads as CSV.
+![Step 1: two files added, with their columns and a preview](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-files.png)
 
-Every run goes through the library and nothing else: the tables are registered with `Engine.register_file` or `Engine.register`, and the query runs through `Engine.query`. Each run happens in its own process, so the memory figure is the cost of that run alone.
+**2. Question.** Describe the rows you want in plain language, or pick with buttons:
 
-### Every engine option, explained
+- which column matches the files to each other (the app proposes one from the column names and the values);
+- which rows to show: found in both files, every row of the first with what matches, or rows missing from the other file;
+- conditions, such as "price differs from supplier_price", offered as one-click buttons for columns that look alike;
+- the columns of the result.
 
-![Engine options on the left, the "How it runs" tab on the right](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-options.png)
+Either way you see the query that will run, checked as you go, and you can edit it.
 
-The "Join algorithm" selector switches the whole query between the engine's joins in one step: Rust hash join, lookup join, merge join, MMAP join or Polars join. Under it, each table has a "Read as" setting, which is how it is registered with the engine, so one query can also mix joins:
+![Step 2: the question built with buttons, and the query it produces](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-question.png)
 
-| Read as | Library call | What the engine does with it |
-|---|---|---|
-| File table · Rust hash join | `register_file(name, path)` | Rust reads it directly and joins on every core. Values are text, an empty cell is NULL. |
-| Lookup join · plain source | `register(name, source)` | A Python generator. As the joined table it is loaded into a dictionary (lookup join). |
-| Merge join · file sorted by | `register_file(name, path, ordered_by=column)` | The first table of the query and a joined table, both sorted by their join columns, are walked side by side: nothing is indexed and memory stays flat. In Rust on every core, or in Python with the Rust path off. |
-| MMAP join · file index on disk | `register(name, source, filename=path)` | As the joined table, the file is memory-mapped: only key hashes and byte offsets stay in memory; rows are read from disk. |
+**3. Result.** The query runs and the screen shows rows found, speed, memory and time, live, with the first 300 rows and the full result as a CSV download. The "The same in Python" tab holds the script that does the same run with the library.
 
-The "Engine options" panel holds the arguments of `Engine(...)`:
+![Step 3: the result with live speed and memory charts](https://raw.githubusercontent.com/Ierofantis/streaming_sql_engine/master/docs/app-result.png)
 
-| Option | Argument | Effect |
-|---|---|---|
-| Rust path | `use_native` | Rust reads, filters and joins file tables on every core, with hash joins or, for sorted files, merge joins. Off: the Python operators run the same query. |
-| Threads | `native_threads` | How many threads the Rust path uses; 0 is every core. |
-| Polars | `use_polars` | Joins and the SELECT list run on Polars in batches. Replaces the Rust path, merge join and MMAP join. |
-| First match only | `first_match_only` | A key that appears several times in the joined table gives one row. |
-| Debug | `debug` | The engine prints every stage; the app shows it in the "Engine log" tab. |
+There is nothing to tune. Every file is registered with `Engine.register_file` and the query runs through `Engine.query`: in Rust on every core when the extension is installed, in Python otherwise. Each run happens in its own process, so the memory figure is the cost of that run alone.
 
-A merge join needs both files sorted by their join columns. When a file is not, the check says which row is out of order, and "Sort a copy by this column" under the table writes a sorted copy with `sort_file` (below) and points the table at it.
-
-Three tabs next to the result explain each run:
-
-- **How it runs** lists the steps the engine will take for this query with these options: which join it picks and why, what is pruned, where the filter runs, and why a query does not reach Rust.
-- **Python code** is the script that does the same run with the library, ready to copy.
-- **Engine log** is the engine's own debug output.
-
-Change one option, run again, and the runs table puts time, throughput and peak memory side by side.
-
-Filter pushdown and column pruning at the source need a source that accepts them (a database or an API registered with `dynamic_where` and `dynamic_columns`). Files do not, so in the app the engine prunes and filters itself.
+The "Do it in Python" page inside the app (`/guide`) walks through the same three steps with the library, and shows your current question as a ready script.
 
 ### Sorting a file for the merge join
 
@@ -248,6 +227,45 @@ Limits to know:
 How the Rust side works: [docs/rust-kernels.md](docs/rust-kernels.md#13-running-sql-filequery).
 
 ---
+
+### Excel workbooks
+
+`register_file` also takes an Excel workbook. Each sheet is a table:
+
+```python
+from streaming_sql_engine import Engine, excel_sheets
+
+excel_sheets("shop.xlsx")                          # ["Products", "Feed"]
+
+engine = Engine()
+engine.register_file("products", "shop.xlsx")                # the first sheet
+engine.register_file("feed", "shop.xlsx", sheet="Feed")      # by name, or sheet=1 by position
+
+rows = engine.query("""
+    SELECT p.ean, p.name, f.supplier_price
+    FROM products p
+    JOIN feed f ON p.ean = f.barcode
+    WHERE p.price != f.supplier_price
+""")
+```
+
+A workbook is a compressed archive, so it cannot be cut into ranges and read on every core the way a CSV file is. The engine therefore writes the sheet out once as CSV and runs the query on that copy, with the same Rust scan, hash join and merge join as any other file table. The copy lives in a cache folder (`SSE_CACHE_DIR`, or the system's temporary folder) and is reused until the workbook changes.
+
+- **With the Rust extension** the workbook is read in Rust, and `.xlsb`, `.xls` and `.ods` are read too. **Without it** openpyxl reads `.xlsx` and `.xlsm` (`pip install openpyxl`) and writes the same file, byte for byte.
+- **The first row that is not empty is the header.** Rows that are empty across the header's width are left out.
+- **Every value is text,** like in a CSV file table: whole numbers without a decimal point, dates as `2024-01-31` (with the time when there is one), booleans as `TRUE` / `FALSE`, a formula as the value Excel last calculated.
+- **`excel_to_csv(path, out_path, sheet)`** writes the CSV where you choose, and **`sort_file`** sorts a sheet into a CSV for the merge join.
+
+A workbook with two sheets of 200,000 rows each (10 MB), on a laptop:
+
+| Step | Time |
+|---|---|
+| One sheet to CSV, Rust | 1.0 s |
+| One sheet to CSV, openpyxl | 29.4 s |
+| First join query over both sheets (reads the workbook) | 1.8 s |
+| The same query again (reuses the copies) | 0.1 s |
+
+The whole sheet is held in memory while it is written out; an Excel sheet has at most 1,048,576 rows.
 
 ## Benchmark: Python, Rust and DuckDB
 

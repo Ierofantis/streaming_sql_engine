@@ -15,6 +15,7 @@ csv = "1.4"
 csv-core = "0.1"
 memchr = "2.8"
 memmap2 = "0.9"
+calamine = { version = "0.39.0", features = ["dates"] }
 
 [profile.release]
 opt-level = 3

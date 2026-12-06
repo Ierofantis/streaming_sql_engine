@@ -8,19 +8,19 @@ web
 
 ## Stack
 
-FastAPI server with a single static page (plain HTML, CSS and JavaScript, no framework and no build step). It runs on the user's machine and opens in their browser. Proposed by the assistant and approved by the owner.
+FastAPI server with static pages (plain HTML, CSS and JavaScript, no framework and no build step). It runs on the user's machine and opens in their browser. Proposed by the assistant and approved by the owner.
 
 ## Users
 
-Technical users: developers and data people who install the package with pip. They have two or more large files (CSV, TSV, JSONL or Excel), often too big for a spreadsheet, and need to know which rows match, which are missing from one side, and which differ.
+People who work with data files but are not necessarily programmers: shop owners, buyers, accountants, analysts. They have two or more Excel or CSV files, often too big for a spreadsheet, and need to know which rows match, which are missing from one side, and which differ. Developers who want the same thing in code are the second audience.
 
 ## Product Purpose
 
-The app is a local workbench on top of the streaming-sql-engine library. The user adds files as tables, writes SQL or asks for it in plain language, and watches the query run live. Every run goes through the library's own `Engine`, and the app exposes every engine option with an explanation. It doubles as the demonstration of the engine: speed and memory use are shown while the job runs. Success is a correct result file plus a visible, believable memory and throughput figure.
+A three-step wizard on top of the streaming-sql-engine library: add files, say what you want, get the result. The user never chooses how the query runs; the engine does it in Rust when it can. Success is a correct result file, reached without writing SQL, plus a visible, believable speed and memory figure.
 
 ## Positioning
 
-The same query can be run on the Rust path, the lookup join, the merge join, the file index join or Polars by changing one setting, and the runs table puts their time and memory side by side. Each run happens in its own process, so the memory figure on screen is the cost of that run alone.
+Large files are compared on an ordinary laptop, in seconds, without uploading them anywhere. The question can be asked in plain language or assembled from buttons built out of the files' own column names. The app also teaches the library: every run can be copied as a short Python script.
 
 ## Operating Context
 
@@ -28,25 +28,27 @@ Runs locally; files never leave the machine. One query at a time. Results are wr
 
 ## Capabilities and Constraints
 
-- Inputs: CSV, TSV, JSONL; Excel (.xlsx) is converted to CSV once.
-- Queries: what the engine supports: SELECT with qualified columns, JOIN and LEFT JOIN on one equality, WHERE with comparisons, AND, OR, NOT, IN and IS NULL. Ready-made comparisons of two tables are offered as SQL to edit.
-- Table registration: file table, plain source, sorted source, file index. Engine options: Rust path and threads, Polars, first match only, debug.
-- The page explains each run: the steps the engine will take, the equivalent Python code, and the engine's debug log.
-- No aggregations, no fuzzy matching, no writing back to source systems.
-- Plain language to SQL uses the OpenAI API, with the user's own key. Only the question and table and column names are sent, never rows.
+- Inputs: Excel (.xlsx, .xlsm, .xlsb, .xls, .ods; one sheet per table) and CSV or TSV. Up to 12 files. A sheet is written out once as CSV by the library, in Rust.
+- Step 1, Files: choose files with the system dialog or paste a path; or create two sample files.
+- Step 2, Question: plain language (OpenAI, with the user's own key; only the question and table and column names are sent, never rows), or buttons: match columns, which rows to show, conditions, result columns. The query is always shown and editable.
+- Step 3, Result: live rows, speed, memory and time; first 300 rows; CSV download; the same run as a Python script.
+- A guide page explains the same three steps with the library.
+- Queries: what the engine supports: JOIN and LEFT JOIN on one equality, WHERE with comparisons, AND, OR, NOT, IN and IS NULL. No aggregations, no sorting, no fuzzy matching, no writing back to source files.
+- Engine choices (join algorithm, sorting, threads) are not exposed.
 
 ## Brand Commitments
 
-The interface follows Grafana's layout and interaction patterns (the owner's choice), without its name, logo or assets. There is no product name beyond the library name.
+The interface keeps the dark monitoring-dashboard look of the earlier version (the owner's choice), without any other product's name, logo or assets. There is no product name beyond the library name.
 
 ## Evidence on Hand
 
-- A demo data generator (`app/demo.py`) that writes a synthetic catalog and supplier feed with known shares of missing rows and price differences. It is labelled synthetic in the interface.
+- A sample data generator (`app/demo.py`) that writes a synthetic catalog and supplier feed with known shares of missing rows and price differences.
 - Live measurements from the user's own runs. No benchmark figures are claimed in the interface.
 
 ## Product Principles
 
-1. Show the work: every number on screen comes from the running job.
-2. The measurement must be honest: one process per run, baseline shown, no cherry-picked figures.
-3. The user can always see and check what will run (the generated SQL and the column mapping).
+1. One decision per screen: files, then the question, then the result.
+2. The user can always see and check what will run.
+3. Every number on screen comes from the running job: one process per run, baseline shown.
 4. Local first: nothing is uploaded.
+5. No engine vocabulary in the interface. Speed is the engine's job, not the user's.

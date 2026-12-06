@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Do it in Python · streaming-sql-engine</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2310141c'/%3E%3Cpath d='M3 5h6M3 11h6M9 5l4 3-4 3' fill='none' stroke='%233fae7b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="crumb brand">streaming-sql-engine</span>
+  <span class="stepper-nav"></span>
+  <a class="page-link" href="/">Back to the app</a>
+</header>
+
+<main class="doc">
+  <h1>The same three steps, in a few lines of Python</h1>
+  <p class="lead">The app is a thin layer over the <code>streaming-sql-engine</code> library. Everything it does, you can do in a script, a notebook or a scheduled job. This page walks through it in the order of the app's three screens.</p>
+
+  <section class="yours" id="yours" hidden>
+    <h2>Your current question, as a script</h2>
+    <p>This is what the app runs for the files and the question you have open right now. Copy it, and it works on its own.</p>
+    <div class="code"><pre id="yoursCode"></pre></div>
+  </section>
+
+  <h2>What happens on each screen</h2>
+  <table class="map">
+    <thead><tr><th scope="col">In the app</th><th scope="col">In the library</th></tr></thead>
+    <tbody>
+      <tr><td>1. You add files</td><td><code>engine.register_file(name, path)</code> turns each file into a table</td></tr>
+      <tr><td>2. You say what you want</td><td>It becomes one SQL query</td></tr>
+      <tr><td>3. You get the result</td><td><code>engine.query(sql)</code> hands you the rows, one at a time</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Install it</h2>
+  <div class="code"><pre>pip install streaming-sql-engine</pre></div>
+  <p>That is enough for CSV files. For Excel without the Rust extension, add <code>openpyxl</code>. For this app, install the extras: <code>pip install "streaming-sql-engine[app]"</code>.</p>
+
+  <h2>Step 1: files become tables</h2>
+  <p>Give each file a short name. That name is how the query refers to it.</p>
+  <div class="code"><pre>from streaming_sql_engine import Engine
+
+engine = Engine()
+engine.register_file("catalog", "catalog.csv")
+engine.register_file("feed", "supplier_feed.csv")</pre></div>
+
+  <h3>Excel workbooks</h3>
+  <p>A workbook works the same way. Each sheet is a table; without <code>sheet</code> you get the first one.</p>
+  <div class="code"><pre>from streaming_sql_engine import Engine, excel_sheets
+
+excel_sheets("shop.xlsx")                    # ["Products", "Feed"]
+
+engine = Engine()
+engine.register_file("products", "shop.xlsx")
+engine.register_file("feed", "shop.xlsx", sheet="Feed")</pre></div>
+  <ul>
+    <li>The first row that is not empty is the header.</li>
+    <li>Every value is read as text, and an empty cell is NULL. Dates come as <code>2024-01-31</code>.</li>
+    <li>The files are read where they are. Nothing is copied into a database first.</li>
+  </ul>
+
+  <h2>Step 2: the question becomes a query</h2>
+  <p>Each choice on the Question screen is a small piece of SQL. These are the four the buttons offer, for a catalog and a supplier feed matched on the barcode.</p>
+
+  <h3>Rows found in both files</h3>
+  <div class="code"><pre>SELECT catalog.ean, catalog.name, feed.supplier_price
+FROM catalog
+JOIN feed ON catalog.ean = feed.barcode</pre></div>
+
+  <h3>Every row of the first file, with what matches</h3>
+  <div class="code"><pre>SELECT catalog.ean, catalog.name, feed.supplier_price
+FROM catalog
+LEFT JOIN feed ON catalog.ean = feed.barcode</pre></div>
+
+  <h3>Rows of the first file that are missing from the second</h3>
+  <div class="code"><pre>SELECT catalog.ean, catalog.name
+FROM catalog
+LEFT JOIN feed ON catalog.ean = feed.barcode
+WHERE feed.barcode IS NULL</pre></div>
+
+  <h3>Rows where two columns differ</h3>
+  <div class="code"><pre>SELECT catalog.ean, catalog.price, feed.supplier_price
+FROM catalog
+JOIN feed ON catalog.ean = feed.barcode
+WHERE catalog.price != feed.supplier_price</pre></div>
+
+  <h3>What the query language covers</h3>
+  <ul>
+    <li>Write every column with its table: <code>catalog.price</code>.</li>
+    <li><code>JOIN</code> and <code>LEFT JOIN</code> on one pair of columns, the new table on the right of the <code>=</code>.</li>
+    <li><code>WHERE</code> with <code>=</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IN</code> and <code>IS NULL</code>.</li>
+    <li><code>catalog.price &gt; 100</code> compares as a number; <code>catalog.price &gt; '100'</code> compares as text.</li>
+    <li>Not available: <code>SELECT *</code>, <code>GROUP BY</code>, <code>ORDER BY</code>, <code>LIMIT</code>, <code>LIKE</code> and functions.</li>
+  </ul>
+
+  <h2>Step 3: read the result</h2>
+  <p><code>engine.query</code> returns the rows one at a time, as dictionaries. They are never all in memory at once, so the result can be larger than your RAM.</p>
+  <div class="code"><pre>import csv
+
+rows = engine.query("""
+    SELECT catalog.ean, catalog.price, feed.supplier_price
+    FROM catalog
+    JOIN feed ON catalog.ean = feed.barcode
+    WHERE catalog.price != feed.supplier_price
+""")
+
+with open("differences.csv", "w", newline="", encoding="utf-8") as out:
+    writer = None
+    for row in rows:
+        if writer is None:
+            writer = csv.DictWriter(out, fieldnames=list(row))
+            writer.writeheader()
+        writer.writerow(row)</pre></div>
+
+  <h2>Why it is fast</h2>
+  <p>When every table of a query is a file, the engine reads, filters and joins in Rust, on every core of the machine. You do not switch anything on: it happens when the Rust extension is installed, and the same query runs in plain Python when it is not.</p>
+  <div class="code"><pre>Engine.native_available()     # True when the Rust extension is installed
+engine.last_execution         # "native" after a query that ran in Rust</pre></div>
+  <p>The Speed and Memory charts on the Result screen measure exactly this: one query, in its own process.</p>
+
+  <h2>Beyond files</h2>
+  <p>A table does not have to be a file. Anything that can yield rows can be registered, so one query can join a database, an API and a spreadsheet.</p>
+  <div class="code"><pre>def orders():
+    for row in database_cursor:          # any loop that yields dictionaries
+        yield {"order_id": row[0], "ean": row[1]}
+
+engine.register("orders", orders)
+engine.register_file("catalog", "catalog.xlsx")
+
+rows = engine.query("""
+    SELECT orders.order_id, catalog.name
+    FROM orders
+    JOIN catalog ON orders.ean = catalog.ean
+""")</pre></div>
+  <p>The project's README covers databases, APIs, sorted files and the other options of the engine.</p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  // Copy buttons, and the user's own query as a script when the app has one open.
+  for (const block of document.querySelectorAll(".code")) addCopy(block);
+
+  function addCopy(block) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(block.querySelector("pre").textContent);
+        button.textContent = "Copied";
+      } catch (err) {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    });
+    block.append(button);
+  }
+
+  async function yours() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem("sse.wizard") || "null");
+    } catch (err) {
+      return;
+    }
+    if (!saved || !saved.sql || !Array.isArray(saved.files) || !saved.files.length) return;
+    const response = await fetch("/api/query/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tables: saved.files.map((file) => ({ name: file.name, path: file.path, sheet: file.sheet || "", mode: "file" })),
+        sql: saved.sql,
+      }),
+    });
+    const verdict = await response.json().catch(() => null);
+    if (!response.ok || !verdict || !verdict.ok) return;
+    document.getElementById("yoursCode").textContent = verdict.code;
+    document.getElementById("yours").hidden = false;
+  }
+  yours().catch(() => {});
+})();
+</script>
+</body>
+</html>

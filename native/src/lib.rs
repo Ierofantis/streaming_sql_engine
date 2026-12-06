@@ -1809,75 +1809,60 @@ impl QueryPlan {
                 None => false,
             }
         };
-        // A key from a table that had no match: the Python join drops the row.
-        if has_table {
-            let mut matched = false;
-            if !key.is_empty() && join.merge {
-                let mut group = std::mem::take(&mut state.merges[step].group);
-                let cursor = &mut state.merges[step];
-                if !cursor.have_group || cursor.group_key != key {
-                    // Move the joined file up to this key and note its records.
-                    let layout = lookups[step].layout;
-                    if cursor.have_group && key.as_slice() < cursor.group_key.as_slice() {
-                        state.error = Some(format!(
-                            "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
-                            self.paths[join.left_table],
-                            String::from_utf8_lossy(&key),
-                            String::from_utf8_lossy(&cursor.group_key)
-                        ));
-                    }
-                    let mut at = match cursor.at {
-                        Some(at) => at,
-                        None => layout.lower_bound(&key, layout.data_start),
-                    };
-                    group.clear();
-                    while state.error.is_none() {
-                        let Some(next) = lookups[step].read_record(at) else { break };
-                        let found = lookups[step].key();
-                        if !found.is_empty() {
-                            if found < cursor.last_right.as_slice() {
-                                state.error = Some(format!(
-                                    "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
-                                    self.paths[step + 1],
-                                    String::from_utf8_lossy(found),
-                                    String::from_utf8_lossy(&cursor.last_right)
-                                ));
-                                break;
-                            }
-                            match found.cmp(key.as_slice()) {
-                                Ordering::Less => {}
-                                Ordering::Equal => group.push(at),
-                                Ordering::Greater => break,
-                            }
-                            cursor.last_right.clear();
-                            cursor.last_right.extend_from_slice(found);
-                        }
-                        at = next;
-                    }
-                    cursor.at = Some(at);
-                    cursor.group_key.clear();
-                    cursor.group_key.extend_from_slice(&key);
-                    cursor.have_group = true;
+        // A key from a table that had no match is NULL: it matches nothing, and a
+        // LEFT JOIN keeps the row.
+        let _ = has_table;
+        let mut matched = false;
+        if !key.is_empty() && join.merge {
+            let mut group = std::mem::take(&mut state.merges[step].group);
+            let cursor = &mut state.merges[step];
+            if !cursor.have_group || cursor.group_key != key {
+                // Move the joined file up to this key and note its records.
+                let layout = lookups[step].layout;
+                if cursor.have_group && key.as_slice() < cursor.group_key.as_slice() {
+                    state.error = Some(format!(
+                        "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
+                        self.paths[join.left_table],
+                        String::from_utf8_lossy(&key),
+                        String::from_utf8_lossy(&cursor.group_key)
+                    ));
                 }
-                if state.error.is_none() {
-                    for &offset in &group {
-                        if lookups[step].read_at(offset) {
-                            matched = true;
-                            state.bound[step + 1] = true;
-                            self.descend(step + 1, root, lookups, state, batch);
-                            if self.first_match_only {
-                                break;
-                            }
+                let mut at = match cursor.at {
+                    Some(at) => at,
+                    None => layout.lower_bound(&key, layout.data_start),
+                };
+                group.clear();
+                while state.error.is_none() {
+                    let Some(next) = lookups[step].read_record(at) else { break };
+                    let found = lookups[step].key();
+                    if !found.is_empty() {
+                        if found < cursor.last_right.as_slice() {
+                            state.error = Some(format!(
+                                "{} is not sorted by its join column: '{}' comes after '{}'. A merge join needs sorted files.",
+                                self.paths[step + 1],
+                                String::from_utf8_lossy(found),
+                                String::from_utf8_lossy(&cursor.last_right)
+                            ));
+                            break;
                         }
+                        match found.cmp(key.as_slice()) {
+                            Ordering::Less => {}
+                            Ordering::Equal => group.push(at),
+                            Ordering::Greater => break,
+                        }
+                        cursor.last_right.clear();
+                        cursor.last_right.extend_from_slice(found);
                     }
+                    at = next;
                 }
-                state.merges[step].group = group;
-            } else if !key.is_empty() {
-                let mut found = std::mem::take(&mut lookups[step].found);
-                lookups[step].index.expect("a hash join has an index").candidates(hash_key(&key), &mut found);
-                for &offset in &found {
-                    // A slot only says the hash matched; compare the real key.
-                    if lookups[step].read_at(offset) && lookups[step].key() == key.as_slice() {
+                cursor.at = Some(at);
+                cursor.group_key.clear();
+                cursor.group_key.extend_from_slice(&key);
+                cursor.have_group = true;
+            }
+            if state.error.is_none() {
+                for &offset in &group {
+                    if lookups[step].read_at(offset) {
                         matched = true;
                         state.bound[step + 1] = true;
                         self.descend(step + 1, root, lookups, state, batch);
@@ -1886,12 +1871,27 @@ impl QueryPlan {
                         }
                     }
                 }
-                lookups[step].found = found;
             }
-            if !matched && join.keep_unmatched && state.error.is_none() {
-                state.bound[step + 1] = false;
-                self.descend(step + 1, root, lookups, state, batch);
+            state.merges[step].group = group;
+        } else if !key.is_empty() {
+            let mut found = std::mem::take(&mut lookups[step].found);
+            lookups[step].index.expect("a hash join has an index").candidates(hash_key(&key), &mut found);
+            for &offset in &found {
+                // A slot only says the hash matched; compare the real key.
+                if lookups[step].read_at(offset) && lookups[step].key() == key.as_slice() {
+                    matched = true;
+                    state.bound[step + 1] = true;
+                    self.descend(step + 1, root, lookups, state, batch);
+                    if self.first_match_only {
+                        break;
+                    }
+                }
             }
+            lookups[step].found = found;
+        }
+        if !matched && join.keep_unmatched && state.error.is_none() {
+            state.bound[step + 1] = false;
+            self.descend(step + 1, root, lookups, state, batch);
         }
         state.keys[step] = key;
     }
@@ -2698,12 +2698,176 @@ fn sort_file<'py>(
     Ok(result)
 }
 
+// ---------------------------------------------------------------------------
+// Excel: a sheet of a workbook written out as CSV
+// ---------------------------------------------------------------------------
+
+/// The text of one cell, the same text the Python reader (openpyxl) gives:
+/// whole numbers without a decimal point, dates as ISO text, booleans as
+/// TRUE / FALSE, an empty cell as nothing.
+fn excel_cell_text(cell: &calamine::Data, out: &mut String) {
+    use calamine::Data;
+    use std::fmt::Write as _;
+    out.clear();
+    match cell {
+        Data::Empty => {}
+        Data::String(text) => out.push_str(text),
+        Data::Int(number) => {
+            let _ = write!(out, "{}", number);
+        }
+        Data::Float(number) => {
+            let _ = write!(out, "{}", number);
+        }
+        Data::Bool(value) => out.push_str(if *value { "TRUE" } else { "FALSE" }),
+        Data::DateTime(moment) => {
+            if moment.is_duration() {
+                if let Some(length) = moment.as_duration() {
+                    let seconds = length.num_seconds();
+                    let sign = if seconds < 0 { "-" } else { "" };
+                    let seconds = seconds.abs();
+                    let _ = write!(out, "{}{}:{:02}:{:02}", sign, seconds / 3600, seconds / 60 % 60, seconds % 60);
+                    return;
+                }
+            }
+            match moment.as_datetime() {
+                Some(when) => {
+                    // Displayed as "2024-01-31 13:45:00" plus any fraction of a second.
+                    let shown = when.to_string();
+                    let (date, rest) = shown.split_once(' ').unwrap_or((shown.as_str(), "00:00:00"));
+                    let time = rest.get(..8).unwrap_or(rest);
+                    if moment.as_f64() < 1.0 {
+                        out.push_str(time);
+                    } else if time == "00:00:00" {
+                        out.push_str(date);
+                    } else {
+                        let _ = write!(out, "{} {}", date, time);
+                    }
+                }
+                None => {
+                    let _ = write!(out, "{}", moment.as_f64());
+                }
+            }
+        }
+        Data::DateTimeIso(text) | Data::DurationIso(text) => out.push_str(text),
+        Data::Error(error) => {
+            let _ = write!(out, "{}", error);
+        }
+    }
+}
+
+/// The names of the sheets of a workbook, in order.
+#[pyfunction]
+fn excel_sheets(path: &str) -> PyResult<Vec<String>> {
+    use calamine::Reader;
+    let workbook = calamine::open_workbook_auto(path)
+        .map_err(|error| PyValueError::new_err(format!("Cannot read {}: {}", path, error)))?;
+    Ok(workbook.sheet_names())
+}
+
+/// Write one sheet of a workbook (.xlsx, .xlsm, .xlsb, .xls, .ods) as a CSV file.
+///
+/// The first row that is not empty is the header; its width is the width
+/// of the table. Rows that are empty across that width are left out.
+#[pyfunction]
+#[pyo3(signature = (path, out_path, sheet=None))]
+fn excel_to_csv<'py>(
+    py: Python<'py>,
+    path: &str,
+    out_path: &str,
+    sheet: Option<&str>,
+) -> PyResult<Bound<'py, PyDict>> {
+    use calamine::Reader;
+    let path_owned = path.to_string();
+    let out_owned = out_path.to_string();
+    let sheet_owned = sheet.map(|name| name.to_string());
+
+    let done = py.detach(move || -> Result<(String, usize, usize), String> {
+        let mut workbook = calamine::open_workbook_auto(&path_owned)
+            .map_err(|error| format!("Cannot read {}: {}", path_owned, error))?;
+        let names = workbook.sheet_names();
+        let name = match sheet_owned {
+            Some(name) => {
+                if !names.contains(&name) {
+                    return Err(format!("Sheet '{}' not found in {}. Sheets: {}", name, path_owned, names.join(", ")));
+                }
+                name
+            }
+            None => names.first().cloned().ok_or_else(|| format!("{} has no sheets", path_owned))?,
+        };
+        let range = workbook
+            .worksheet_range(&name)
+            .map_err(|error| format!("Cannot read sheet '{}' of {}: {}", name, path_owned, error))?;
+        // The range starts at the first used cell; a table is read from column A.
+        let offset = range.start().map(|(_, column)| column as usize).unwrap_or(0);
+
+        let file = File::create(&out_owned).map_err(|error| format!("Cannot write {}: {}", out_owned, error))?;
+        let mut writer = WriterBuilder::new()
+            .terminator(Terminator::CRLF)
+            .from_writer(BufWriter::with_capacity(1 << 20, file));
+        let mut text = String::new();
+        let mut record: Vec<String> = Vec::new();
+        let mut width = 0usize;
+        let mut rows = 0usize;
+        for cells in range.rows() {
+            if width == 0 {
+                // Header: up to its last cell that is not empty.
+                let last = match cells.iter().rposition(|cell| !matches!(cell, calamine::Data::Empty)) {
+                    Some(last) => last,
+                    None => continue,
+                };
+                record.clear();
+                record.resize(offset, String::new());
+                for cell in &cells[..=last] {
+                    excel_cell_text(cell, &mut text);
+                    record.push(text.clone());
+                }
+                while record.last().map_or(false, |value| value.is_empty()) {
+                    record.pop();
+                }
+                if record.is_empty() {
+                    continue;
+                }
+                width = record.len();
+                writer.write_record(&record).map_err(|error| error.to_string())?;
+                continue;
+            }
+            record.clear();
+            record.resize(offset.min(width), String::new());
+            let mut filled = false;
+            for cell in cells.iter().take(width.saturating_sub(offset)) {
+                excel_cell_text(cell, &mut text);
+                filled |= !text.is_empty();
+                record.push(text.clone());
+            }
+            if !filled {
+                continue;
+            }
+            record.resize(width, String::new());
+            writer.write_record(&record).map_err(|error| error.to_string())?;
+            rows += 1;
+        }
+        if width == 0 {
+            return Err(format!("Sheet '{}' of {} is empty", name, path_owned));
+        }
+        writer.flush().map_err(|error| error.to_string())?;
+        Ok((name, rows, width))
+    });
+    let (name, rows, width) = done.map_err(PyValueError::new_err)?;
+    let result = PyDict::new(py);
+    result.set_item("sheet", name)?;
+    result.set_item("rows", rows)?;
+    result.set_item("columns", width)?;
+    Ok(result)
+}
+
 #[pymodule]
 fn sse_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(merge_join, module)?)?;
     module.add_function(wrap_pyfunction!(index_join, module)?)?;
     module.add_function(wrap_pyfunction!(default_threads, module)?)?;
     module.add_function(wrap_pyfunction!(sort_file, module)?)?;
+    module.add_function(wrap_pyfunction!(excel_sheets, module)?)?;
+    module.add_function(wrap_pyfunction!(excel_to_csv, module)?)?;
     module.add_class::<FileQuery>()?;
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

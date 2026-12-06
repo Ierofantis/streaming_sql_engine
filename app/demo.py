@@ -1,8 +1,10 @@
 """
-Synthetic demo files for the File Compare app.
+Synthetic sample files for the app.
 
 Writes a shop catalog and a supplier feed that share most products, with a
-known share of missing products and price differences on each side.
+known share of missing products and price differences on each side. On
+request also a warehouse stock count and a web shop listing of the same
+products, to compare more than two files.
 """
 
 import csv
@@ -17,6 +19,8 @@ CATEGORIES = ["Audio", "Cables", "Storage", "Lighting", "Kitchen", "Garden", "To
 NOUNS = ["Speaker", "Adapter", "Drive", "Lamp", "Kettle", "Hose", "Drill", "Stapler", "Puzzle", "Bottle"]
 SUPPLIERS = ["Nordwind Trading", "Meridian Supply", "Kastro Wholesale"]
 
+WAREHOUSES = ["Athens", "Patras", "Volos", "Heraklion"]
+
 EAN_BASE = 5_200_000_000_000
 
 
@@ -27,9 +31,12 @@ def _coprime_step(n: int) -> int:
     return step
 
 
-def generate_demo(rows: int, sorted_by_key: bool = False) -> Dict[str, object]:
+def generate_demo(rows: int, sorted_by_key: bool = False, files: int = 2) -> Dict[str, object]:
     """
-    Write demo files with `rows` catalog products and return their paths.
+    Write sample files with `rows` catalog products and return their paths.
+
+    `files` is how many to write: 2 (catalog and supplier feed), 3 (plus the
+    warehouse stock count) or 4 (plus the web shop listing).
 
     Of the catalog: 4% are missing from the feed and 3% have a different
     price there. The feed also carries 2% products the catalog does not have,
@@ -61,16 +68,65 @@ def generate_demo(rows: int, sorted_by_key: bool = False) -> Dict[str, object]:
                     continue  # catalog product the supplier does not list
                 w.writerow(_feed_row(i))
 
+    written = [{"name": "catalog", "path": str(catalog)}, {"name": "feed", "path": str(feed)}]
+    note = ("Synthetic sample data: 4% of catalog products are missing from the feed, "
+            "3% have a different price, and the feed has 2% extra products. "
+            + ("Both files are sorted by the key, so merge join works."
+               if sorted_by_key else "The feed is in a different order than the catalog."))
+
+    if files >= 3:
+        warehouse = folder / f"warehouse_stock_{rows}.csv"
+        if not warehouse.exists():
+            step = _coprime_step(rows)
+            with open(warehouse, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["ean", "warehouse", "on_hand", "counted"])
+                for n in range(rows):
+                    i = (n * step + 11) % rows
+                    if i % 20 == 7:
+                        continue  # product that was never counted
+                    w.writerow(_warehouse_row(i))
+        written.append({"name": "warehouse", "path": str(warehouse)})
+        note += " The warehouse count misses 5% of the products and disagrees with the catalog's stock on 6%."
+
+    if files >= 4:
+        webshop = folder / f"web_shop_{rows}.csv"
+        if not webshop.exists():
+            total = rows + rows // 100
+            step = _coprime_step(total)
+            with open(webshop, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["ean", "title", "web_price", "visible"])
+                for n in range(total):
+                    i = (n * step + 3) % total
+                    if i < rows and i % 10 == 9:
+                        continue  # product that is not on the web shop
+                    w.writerow(_webshop_row(i))
+        written.append({"name": "webshop", "path": str(webshop)})
+        note += " The web shop lists 90% of the products, 2% of them at another price, plus 1% of its own."
+
     return {
         "a": str(catalog),
         "b": str(feed),
+        "files": written,
         "rows": rows,
         "sorted": sorted_by_key,
-        "note": "Synthetic demo data: 4% of catalog products are missing from the feed, "
-                "3% have a different price, and the feed has 2% extra products. "
-                + ("Both files are sorted by the key, so merge join works."
-                   if sorted_by_key else "The feed is in a different order than the catalog."),
+        "note": note,
     }
+
+
+def _warehouse_row(i: int):
+    stock = i * 13 % 250
+    if i % 17 == 4:
+        stock += 3  # the count found more than the catalog says
+    return [EAN_BASE + i, WAREHOUSES[i % 4], stock, f"2024-11-{1 + i % 28:02d}"]
+
+
+def _webshop_row(i: int):
+    price = _price(i)
+    if i % 50 == 11:
+        price = round(price * 0.95, 2)  # a web-only discount
+    return [EAN_BASE + i, _name(i), f"{price:.2f}", "yes" if i % 40 else "no"]
 
 
 def _price(i: int) -> float:

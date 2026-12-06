@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>SQL · streaming-sql-engine</title>
+<title>Files · streaming-sql-engine</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2310141c'/%3E%3Cpath d='M3 5h6M3 11h6M9 5l4 3-4 3' fill='none' stroke='%233fae7b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
@@ -17,203 +17,245 @@
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7m0-7l-7 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.25l6.25 11h-12.5zM8 6.5v3.25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="11.6" r=".8" fill="currentColor"/></symbol>
   <symbol id="i-write" viewBox="0 0 16 16"><path d="M2.5 13.5l.6-3L10.4 3.2l2.4 2.4-7.3 7.3zM9 4.6l2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <header class="topbar">
-  <nav class="crumbs" aria-label="Pages">
-    <span class="crumb">streaming-sql-engine</span>
-    <svg class="icon crumb-sep" aria-hidden="true"><use href="#i-chevron"/></svg>
-    <h1>SQL</h1>
+  <span class="crumb brand">streaming-sql-engine</span>
+  <nav aria-label="Steps" class="stepper-nav">
+    <ol class="stepper" id="stepper">
+      <li><button type="button" class="step-tab" data-step="1"><span class="step-n">1</span>Files</button></li>
+      <li><button type="button" class="step-tab" data-step="2"><span class="step-n">2</span>Question</button></li>
+      <li><button type="button" class="step-tab" data-step="3"><span class="step-n">3</span>Result</button></li>
+    </ol>
   </nav>
-  <p class="run-status" id="runStatus" role="status" aria-live="polite">Add a table to start</p>
-  <div class="topbar-actions">
-    <button id="runBtn" class="btn btn-primary" type="button" disabled>
-      <svg class="icon" aria-hidden="true"><use id="runIcon" href="#i-play"/></svg>
-      <span id="runLabel">Run</span>
-    </button>
-  </div>
+  <a class="page-link" href="/guide">Do it in Python</a>
 </header>
 
-<main class="layout layout-sql">
-  <section class="editor" aria-label="Query setup">
-    <div class="panel">
-      <div class="panel-head"><h2>Tables</h2><p class="panel-note">Each file is a table. "Read as" picks its join: Rust, lookup, merge or MMAP.</p></div>
-      <div class="panel-body">
-        <div id="tables"></div>
-        <button id="addTable" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a table</button>
-        <details class="rules demo-fold" id="demoFold">
-          <summary>No files at hand? Generate demo files</summary>
-          <div class="demo-body">
-            <label class="label" for="demoRows">A product catalog and a supplier feed</label>
-            <div class="path-row">
-              <select id="demoRows" class="select grow">
-                <option value="200000">200,000 rows</option>
-                <option value="1000000">1,000,000 rows</option>
-                <option value="5000000">5,000,000 rows</option>
-              </select>
-              <button id="demoBtn" class="btn" type="button">Generate</button>
-            </div>
-            <label class="check"><input type="checkbox" id="demoSorted"><span>Both files sorted by the key, to try the merge join</span></label>
-            <p class="meta" id="demoNote" hidden></p>
-          </div>
-        </details>
-      </div>
-    </div>
+<div class="banner page-banner" id="banner" role="alert" hidden>
+  <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+  <p id="bannerText"></p>
+  <button class="btn btn-quiet btn-icon" type="button" id="bannerClose" aria-label="Dismiss message"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+</div>
 
-    <div class="panel">
-      <div class="panel-head"><h2>Engine options</h2><p class="panel-note">The arguments of <code>Engine(...)</code>.</p></div>
-      <div class="panel-body options">
-        <div class="option">
-          <label class="label" for="joinPreset">Join algorithm</label>
-          <select id="joinPreset" class="select">
-            <option value="rust">Rust hash join · file tables</option>
-            <option value="lookup">Lookup join · Python dictionary (default)</option>
-            <option value="merge">Merge join · sorted files</option>
-            <option value="mmap">MMAP join · file index on disk</option>
-            <option value="polars">Polars join · vectorised batches</option>
-            <option value="custom" hidden>Custom · tables read in different ways</option>
+<main>
+  <!-- ------------------------------------------------------------ 1 Files -->
+  <section class="step" id="step1" aria-labelledby="step1Title">
+    <div class="step-col">
+      <header class="step-head">
+        <h1 id="step1Title">Which files do you want to work with?</h1>
+        <p>Excel or CSV, as many as you need. They are read where they are and never leave this computer.</p>
+      </header>
+
+      <div class="add-row">
+        <button id="pickBtn" class="btn btn-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Choose files</button>
+        <span class="or">or</span>
+        <input id="pathInput" class="input mono grow" spellcheck="false" autocomplete="off" aria-label="Path to a file" placeholder="paste the path to a file">
+        <button id="pathAdd" class="btn" type="button">Add</button>
+      </div>
+
+      <ul class="files" id="files" aria-label="Your files"></ul>
+      <p class="files-empty" id="filesEmpty">No files yet. Choose some, or create sample files below to try it out.</p>
+
+      <div class="panel preview" id="previewPanel" hidden>
+        <div class="panel-head">
+          <div class="tabs" role="tablist" aria-label="File preview" id="previewTabs"></div>
+          <p class="panel-note" id="previewNote"></p>
+        </div>
+        <div class="table-wrap preview-wrap" tabindex="0">
+          <table class="grid" id="previewGrid"><thead></thead><tbody></tbody></table>
+        </div>
+      </div>
+
+      <section class="sample" aria-labelledby="sampleTitle">
+        <h2 id="sampleTitle">No files at hand?</h2>
+        <p>Create sample files about the same products: a shop's catalog and a supplier's price list, and if you like the warehouse's stock count and the web shop's listing. Products are missing here and there, and some prices and quantities differ.</p>
+        <div class="add-row">
+          <select id="demoFiles" class="select" aria-label="How many sample files">
+            <option value="2">2 files: catalog, supplier</option>
+            <option value="3">3 files: + warehouse</option>
+            <option value="4">4 files: + web shop</option>
           </select>
-          <p class="meta" id="joinPresetNote"></p>
-          <p class="meta">This sets every table's "Read as" and the switches below in one step. To mix joins in one query, set "Read as" per table under Tables.</p>
+          <select id="demoRows" class="select" aria-label="Size of the sample files">
+            <option value="200000">200,000 rows each</option>
+            <option value="1000000">1,000,000 rows each</option>
+            <option value="5000000">5,000,000 rows each</option>
+          </select>
+          <button id="demoBtn" class="btn" type="button">Create sample files</button>
         </div>
-        <div class="option">
-          <label class="check"><input type="checkbox" id="optNative" checked><span>Rust path</span><code>use_native</code></label>
-          <p class="meta" id="optNativeNote">When every table of the query is a CSV, TSV or Excel file read as a file table or a sorted file, Rust reads the files, filters and joins on every core: hash joins, or merge joins for sorted files. Turn it off to run the same query on the Python operators and compare.</p>
-          <div class="path-row thread-row">
-            <label class="label" for="optThreads">Threads <code>native_threads</code></label>
-            <input id="optThreads" class="input mono" type="number" min="0" max="256" step="1" value="0">
-            <span class="meta" id="optThreadsNote">0 uses every core.</span>
-          </div>
-        </div>
-        <div class="option">
-          <label class="check"><input type="checkbox" id="optPolars"><span>Polars</span><code>use_polars</code></label>
-          <p class="meta" id="optPolarsNote">Joins and the SELECT list run on Polars DataFrames in batches of 10,000 rows. It replaces the Rust path, the merge join and the file index join. A joined table under 10,000 rows still uses the lookup join.</p>
-        </div>
-        <div class="option">
-          <label class="check"><input type="checkbox" id="optFirst"><span>First match only</span><code>first_match_only</code></label>
-          <p class="meta">When a key appears several times in the joined table, each row is joined to the first match only, so duplicate keys do not multiply rows. Applies to the Rust, lookup, merge and Polars joins.</p>
-        </div>
-        <div class="option">
-          <label class="check"><input type="checkbox" id="optDebug"><span>Debug</span><code>debug</code></label>
-          <p class="meta">The engine prints every stage: parsing, the plan, the algorithm of each join, the filter. Read it in the Engine log tab. Runs slower.</p>
-        </div>
-        <p class="meta">Filter pushdown and column pruning at the source need a source that accepts them (a database or an API registered with <code>dynamic_where</code> and <code>dynamic_columns</code>). Files do not, so here the engine prunes and filters itself; "How it runs" shows what it keeps.</p>
-      </div>
+      </section>
     </div>
-
-    <div class="panel">
-      <div class="panel-head"><h2>Ask in plain language</h2></div>
-      <div class="panel-body">
-        <div>
-          <label class="label" for="question">What do you want to see?</label>
-          <textarea id="question" class="input area" rows="3" placeholder="Products whose price differs from the supplier's price, with both prices"></textarea>
-          <p class="meta" id="askNote">Your question and the table and column names go to OpenAI. No rows from your files are sent.</p>
-        </div>
-        <button id="askBtn" class="btn" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-write"/></svg><span id="askLabel">Write the SQL</span></button>
+    <footer class="step-foot">
+      <div class="step-col foot-row">
+        <p class="foot-note" id="foot1Note" role="status"></p>
+        <button id="next1" class="btn btn-primary" type="button" disabled>Continue<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
       </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head"><h2>SQL</h2><p class="panel-note">Ctrl+Enter runs it.</p></div>
-      <div class="panel-body">
-        <div>
-          <label class="label" for="sql">Query</label>
-          <textarea id="sql" class="input area mono" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off"
-            placeholder="SELECT c.ean, c.price, f.supplier_price&#10;FROM catalog c&#10;JOIN feed f ON c.ean = f.barcode&#10;WHERE c.price > 100"></textarea>
-          <p class="meta" id="sqlNote" role="status">The engine reads SELECT, JOIN, LEFT JOIN and WHERE.</p>
-        </div>
-        <div class="starters" id="starters" hidden>
-          <span class="label">Start from a comparison of the first two tables</span>
-          <div class="starter-row" id="starterRow"></div>
-        </div>
-        <details class="rules">
-          <summary>What the engine understands</summary>
-          <ul>
-            <li>Write every column with its table: <code>c.price</code>.</li>
-            <li><code>JOIN</code> and <code>LEFT JOIN</code> on one equality, the new table on the right: <code>ON c.ean = f.barcode</code>.</li>
-            <li><code>WHERE</code> with <code>=</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IN</code>, <code>IS NULL</code>.</li>
-            <li>Values are text and an empty cell is NULL. <code>c.price &gt; 100</code> compares as a number, <code>c.price &gt; '100'</code> as text.</li>
-            <li>Not available: <code>SELECT *</code>, <code>GROUP BY</code>, <code>ORDER BY</code>, <code>LIMIT</code>, <code>LIKE</code>, functions.</li>
-          </ul>
-        </details>
-      </div>
-    </div>
+    </footer>
   </section>
 
-  <section class="dash" aria-label="Run monitor">
-    <div class="banner" id="banner" role="alert" hidden>
-      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-      <p id="bannerText"></p>
-      <button class="btn btn-quiet btn-icon" type="button" id="bannerClose" aria-label="Dismiss message"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  <!-- --------------------------------------------------------- 2 Question -->
+  <section class="step" id="step2" aria-labelledby="step2Title" hidden>
+    <div class="step-col">
+      <header class="step-head">
+        <h1 id="step2Title">What do you want to find?</h1>
+        <p id="step2Lead"></p>
+      </header>
+
+      <div class="seg" role="tablist" aria-label="How to ask">
+        <button type="button" role="tab" class="seg-btn" id="modeAsk" aria-controls="askPane">Describe it in words</button>
+        <button type="button" role="tab" class="seg-btn" id="modeBuild" aria-controls="buildPane">Pick with buttons</button>
+      </div>
+
+      <div id="askPane" role="tabpanel" aria-labelledby="modeAsk" class="pane">
+        <div id="askOn">
+          <label class="label" for="question">Describe the rows you want</label>
+          <textarea id="question" class="input area" rows="3" placeholder="Products whose price differs from the supplier's price, with both prices"></textarea>
+          <p class="meta" id="askNote"></p>
+          <div class="ask-examples" id="askExamples"></div>
+          <button id="askBtn" class="btn btn-primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-write"/></svg><span id="askLabel">Write the query</span></button>
+        </div>
+        <div id="askOff" class="notice" hidden>
+          <h2>Asking in words needs an OpenAI key</h2>
+          <p>Create a file named <code>.env</code> in the folder you start the app from, with one line: <code>OPENAI_API_KEY=your key</code>. Then restart the app. Only your question and the names of your columns are sent, never the rows.</p>
+          <button type="button" class="btn" id="askOffBuild">Pick with buttons instead</button>
+        </div>
+      </div>
+
+      <div id="buildPane" role="tabpanel" aria-labelledby="modeBuild" class="pane" hidden>
+        <fieldset class="block" id="matchBlock">
+          <legend>Match the files on</legend>
+          <div id="matches" class="rows"></div>
+        </fieldset>
+
+        <fieldset class="block" id="mainBlock">
+          <legend>Main file</legend>
+          <p class="meta block-hint">The file whose rows you want to see. The others are compared against it.</p>
+          <div class="pills" id="mains" role="radiogroup" aria-label="Main file"></div>
+        </fieldset>
+
+        <fieldset class="block" id="kindBlock">
+          <legend>Show</legend>
+          <div class="pills" id="kinds" role="radiogroup" aria-label="Which rows to show"></div>
+          <div class="row missing-row" id="missingRow" hidden></div>
+        </fieldset>
+
+        <fieldset class="block">
+          <legend>Only rows where</legend>
+          <div class="pills" id="condIdeas"></div>
+          <div id="conds" class="rows"></div>
+          <div class="cond-foot">
+            <button id="addCond" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a condition</button>
+            <label class="inline-select" id="anyWrap" hidden>Keep a row when
+              <select id="condAny" class="select"><option value="all">every condition holds</option><option value="any">any condition holds</option></select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="block">
+          <legend>Columns in the result</legend>
+          <div id="columns" class="col-groups"></div>
+        </fieldset>
+      </div>
+
+      <div class="query-box">
+        <div class="query-head">
+          <label class="label" for="sql">The query that will run</label>
+          <p class="meta" id="sqlSource"></p>
+        </div>
+        <textarea id="sql" class="input area mono" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <p class="meta" id="sqlNote" role="status"></p>
+      </div>
+    </div>
+    <footer class="step-foot">
+      <div class="step-col foot-row">
+        <button id="back2" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Files</button>
+        <button id="run2" class="btn btn-primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ----------------------------------------------------------- 3 Result -->
+  <section class="step step-wide" id="step3" aria-labelledby="step3Title" hidden>
+    <div class="result-bar">
+      <h1 id="step3Title" class="run-status" role="status" aria-live="polite">No run yet</h1>
+      <div class="topbar-actions">
+        <button id="back3" class="btn btn-quiet" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Change the question</button>
+        <button id="runBtn" class="btn btn-primary" type="button">
+          <svg class="icon" aria-hidden="true"><use id="runIcon" href="#i-play"/></svg>
+          <span id="runLabel">Run again</span>
+        </button>
+      </div>
     </div>
 
-    <div class="stats">
-      <div class="panel stat">
-        <h2>Rows out</h2>
-        <p class="stat-value"><span id="statOut">–</span></p>
-        <p class="stat-sub" id="statOutSub">No run yet</p>
+    <div class="dash">
+      <div class="stats">
+        <div class="panel stat">
+          <h2>Rows found</h2>
+          <p class="stat-value"><span id="statOut">–</span></p>
+          <p class="stat-sub" id="statOutSub">No run yet</p>
+        </div>
+        <div class="panel stat">
+          <h2>Speed</h2>
+          <p class="stat-value"><span id="statRate">–</span><span class="unit">rows/s</span></p>
+          <p class="stat-sub" id="statRateSub">Rows returned per second</p>
+        </div>
+        <div class="panel stat">
+          <h2>Memory</h2>
+          <p class="stat-value"><span id="statMem">–</span><span class="unit">MB</span></p>
+          <p class="stat-sub" id="statMemSub">Used by this run alone</p>
+        </div>
+        <div class="panel stat">
+          <h2>Time</h2>
+          <p class="stat-value"><span id="statTime">–</span><span class="unit" id="statTimeUnit">s</span></p>
+          <p class="stat-sub" id="statTimeSub">Idle</p>
+        </div>
       </div>
-      <div class="panel stat">
-        <h2>Throughput</h2>
-        <p class="stat-value"><span id="statRate">–</span><span class="unit">rows/s</span></p>
-        <p class="stat-sub" id="statRateSub">Rows returned per second</p>
-      </div>
-      <div class="panel stat">
-        <h2>Memory</h2>
-        <p class="stat-value"><span id="statMem">–</span><span class="unit">MB</span></p>
-        <p class="stat-sub" id="statMemSub">Private memory of the run's process</p>
-      </div>
-      <div class="panel stat">
-        <h2>Elapsed</h2>
-        <p class="stat-value"><span id="statTime">–</span><span class="unit" id="statTimeUnit">s</span></p>
-        <p class="stat-sub" id="statTimeSub">Idle</p>
-      </div>
-    </div>
 
-    <div class="charts">
+      <div class="charts">
+        <div class="panel">
+          <div class="panel-head"><h2>Speed</h2><p class="panel-note">Rows returned per second</p></div>
+          <div class="chart" id="chartRate" role="img" aria-label="Rows returned per second over time. No data yet."></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Memory</h2><p class="panel-note">MB used by this run alone</p></div>
+          <div class="chart" id="chartMem" role="img" aria-label="Memory in megabytes over time. No data yet."></div>
+        </div>
+      </div>
+
       <div class="panel">
-        <div class="panel-head"><h2>Throughput</h2><p class="panel-note">Rows returned per second</p></div>
-        <div class="chart" id="chartRate" role="img" aria-label="Rows returned per second over time. No data yet."></div>
+        <div class="panel-head">
+          <div class="tabs" role="tablist" aria-label="Result views" id="tabs"></div>
+          <p class="panel-note" id="tableNote"></p>
+          <a class="btn" id="downloadBtn" hidden download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</a>
+        </div>
+        <div class="table-wrap" id="tablePanel" role="tabpanel" tabindex="0">
+          <table class="grid" id="grid"><thead></thead><tbody></tbody></table>
+          <div class="explain" id="explain" hidden></div>
+          <p class="empty" id="tableEmpty">Run a query to see its rows here.</p>
+        </div>
       </div>
-      <div class="panel">
-        <div class="panel-head"><h2>Memory</h2><p class="panel-note">MB, private to the run's process</p></div>
-        <div class="chart" id="chartMem" role="img" aria-label="Memory in megabytes over time. No data yet."></div>
-      </div>
-    </div>
 
-    <div class="panel">
-      <div class="panel-head">
-        <div class="tabs" role="tablist" aria-label="Table" id="tabs"></div>
-        <p class="panel-note" id="tableNote"></p>
-        <a class="btn" id="downloadBtn" hidden download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</a>
-      </div>
-      <div class="table-wrap" id="tablePanel" role="tabpanel" tabindex="0">
-        <table class="grid" id="grid"><thead></thead><tbody></tbody></table>
-        <div class="explain" id="explain" hidden></div>
-        <p class="empty" id="tableEmpty">Add a table to preview its first rows.</p>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head"><h2>Runs this session</h2><p class="panel-note">Change an engine option or how a table is read, run again, and compare time and memory here. Select a row to load its query.</p></div>
-      <div class="table-wrap runs-wrap">
-        <table class="grid runs" id="runs">
-          <thead><tr>
-            <th scope="col">Started</th><th scope="col">Query</th><th scope="col">Ran in</th>
-            <th scope="col" class="num">Rows out</th><th scope="col" class="num">Time</th>
-            <th scope="col" class="num">Rows/s</th><th scope="col">Peak memory</th><th scope="col">State</th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-        <p class="empty" id="runsEmpty">No runs yet.</p>
+      <div class="panel" id="runsPanel" hidden>
+        <div class="panel-head"><h2>Earlier runs</h2><p class="panel-note">Select a query to load it again.</p></div>
+        <div class="table-wrap runs-wrap">
+          <table class="grid runs" id="runs">
+            <thead><tr>
+              <th scope="col">Started</th><th scope="col">Query</th>
+              <th scope="col" class="num">Rows found</th><th scope="col" class="num">Time</th>
+              <th scope="col" class="num">Rows/s</th><th scope="col">Peak memory</th><th scope="col">State</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
 </main>
 
 <div class="tooltip" id="tooltip" hidden></div>
-<script src="/static/sql.js"></script>
+<script src="/static/wizard.js"></script>
 </body>
 </html>

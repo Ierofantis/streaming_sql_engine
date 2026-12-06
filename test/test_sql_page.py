@@ -324,3 +324,82 @@ def test_the_app_sorts_a_copy_so_merge_join_can_run(tmp_path, monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+# ------------------------------------------------------------------ wizard
+
+def test_an_excel_sheet_is_a_table_and_the_code_names_the_sheet(tmp_path, monkeypatch):
+    openpyxl = pytest.importorskip("openpyxl")
+    monkeypatch.setenv("SSE_APP_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SSE_CACHE_DIR", str(tmp_path / "cache"))
+    book = openpyxl.Workbook()
+    book.active.title = "Products"
+    for row in (["ean", "name", "price"], ["1", "Lamp", 19.9], ["2", "Drill", 120]):
+        book.active.append(row)
+    feed = book.create_sheet("Feed")
+    for row in (["barcode", "supplier_price"], ["2", 99.5], ["1", 19.9]):
+        feed.append(row)
+    path = str(tmp_path / "shop.xlsx")
+    book.save(path)
+
+    first = server.api_inspect(server.PathBody(path=path))
+    assert (first["format"], first["sheet"], first["sheets"]) == ("excel", "Products", ["Products", "Feed"])
+    assert first["columns"] == ["ean", "name", "price"] and first["sample"][0] == ["1", "Lamp", "19.9"]
+    second = server.api_inspect(server.PathBody(path=path, sheet="Feed"))
+    assert second["columns"] == ["barcode", "supplier_price"]
+
+    body = server.QueryBody(
+        tables=[server.TableBody(name="products", path=path), server.TableBody(name="feed", path=path, sheet="Feed")],
+        sql="SELECT products.ean, feed.supplier_price FROM products JOIN feed ON products.ean = feed.barcode "
+            "WHERE products.price != feed.supplier_price")
+    checked = server.api_query_check(body)
+    assert checked["ok"], checked
+    assert 'engine.register_file("feed", ' in checked["code"] and 'shop.xlsx", sheet="Feed")' in checked["code"]
+    engine = sqlrun.make_engine(server._tables(body), {})
+    assert list(engine.query(body.sql)) == [{"ean": "2", "supplier_price": "99.5"}]
+
+
+def test_the_wizard_is_told_which_columns_belong_together(tmp_path):
+    catalog = _write(tmp_path / "catalog.csv", "ean,name,price\n" + "".join(f"52000{i:04d},P{i},{i}.50\n" for i in range(60)))
+    feed = _write(tmp_path / "feed.csv", "supplier_price,barcode\n" + "".join(f"{i}.75,52000{i:04d}\n" for i in range(60)))
+    answer = server.api_suggest(server.SuggestBody(tables=[server.PathBody(path=catalog), server.PathBody(path=feed)]))
+    assert answer["matches"][0]["key"]["a"] == "ean" and answer["matches"][0]["key"]["b"] == "barcode"
+    assert {"a": "price", "b": "supplier_price"} in answer["matches"][0]["pairs"]
+    assert server.api_suggest(server.SuggestBody(tables=[server.PathBody(path=catalog)])) ["matches"] == []
+
+
+def test_columns_are_matched_between_every_pair_of_files(tmp_path):
+    rows = range(60)
+    catalog = _write(tmp_path / "catalog.csv", "ean,price,stock\n" + "".join(f"52000{i:04d},{i}.50,{i}\n" for i in rows))
+    feed = _write(tmp_path / "feed.csv", "barcode,supplier_price,qty\n" + "".join(f"52000{i:04d},{i}.75,{i}\n" for i in rows))
+    stock = _write(tmp_path / "stock.csv", "ean,quantity\n" + "".join(f"52000{i:04d},{i + 1}\n" for i in rows))
+    answer = server.api_suggest(server.SuggestBody(tables=[server.PathBody(path=p) for p in (catalog, feed, stock)]))
+    assert [match["key"]["b"] for match in answer["matches"]] == ["barcode", "ean"]
+    assert answer["others"] == [{"left": 1, "right": 2, "pairs": [{"a": "qty", "b": "quantity"}]}]
+
+
+def test_sample_files_for_two_three_or_four(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSE_APP_HOME", str(tmp_path / "home"))
+    assert [f["name"] for f in server.api_demo(server.DemoBody(rows=1000))["files"]] == ["catalog", "feed"]
+    demo = server.api_demo(server.DemoBody(rows=1000, files=4))
+    assert [f["name"] for f in demo["files"]] == ["catalog", "feed", "warehouse", "webshop"]
+    body = server.QueryBody(tables=[server.TableBody(name=f["name"], path=f["path"]) for f in demo["files"]])
+    engine = sqlrun.make_engine(server._tables(body), {})
+
+    def count(sql):
+        return sum(1 for _ in engine.query(sql))
+
+    assert count("SELECT catalog.ean FROM catalog LEFT JOIN warehouse ON catalog.ean = warehouse.ean "
+                 "WHERE warehouse.ean IS NULL") == 50                       # 5% never counted
+    assert count("SELECT catalog.ean FROM catalog JOIN warehouse ON catalog.ean = warehouse.ean "
+                 "WHERE catalog.stock != warehouse.on_hand") == 57          # the count disagrees
+    assert count("SELECT webshop.ean FROM webshop LEFT JOIN catalog ON webshop.ean = catalog.ean "
+                 "WHERE catalog.ean IS NULL") == 10                         # only on the web shop
+    assert count("SELECT catalog.ean FROM catalog JOIN feed ON catalog.ean = feed.barcode "
+                 "JOIN warehouse ON catalog.ean = warehouse.ean JOIN webshop ON catalog.ean = webshop.ean") > 700
+    guess = server.api_suggest(server.SuggestBody(tables=[server.PathBody(path=f["path"]) for f in demo["files"]]))
+    assert [match["key"]["b"] for match in guess["matches"]] == ["barcode", "ean", "ean"]
+    assert {"a": "stock", "b": "on_hand"} in guess["matches"][1]["pairs"]
+    assert {"a": "price", "b": "web_price"} in guess["matches"][2]["pairs"]
+    with pytest.raises(Exception, match="2, 3 or 4"):
+        server.api_demo(server.DemoBody(rows=1000, files=7))

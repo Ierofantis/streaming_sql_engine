@@ -147,3 +147,45 @@ def test_ordered_by_must_be_a_column(tmp_path):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+CHAIN = ("SELECT f.code, c.id, w.place FROM f LEFT JOIN c ON f.code = c.id "
+         "LEFT JOIN w ON c.id = w.id")
+
+
+def _chain_files(tmp_path):
+    f = _write(tmp_path / "f.csv", ["code"], [["1"], ["2"], ["3"]])
+    c = _write(tmp_path / "c.csv", ["id"], [["1"], ["3"]])
+    w = _write(tmp_path / "w.csv", ["id", "place"], [["3", "Athens"]])
+    return f, c, w
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_a_row_left_unmatched_survives_the_next_join(tmp_path, native):
+    """A key from a table that had no match is NULL: LEFT JOIN keeps the row, JOIN drops it."""
+    if native and not Engine.native_available():
+        pytest.skip("the Rust extension is not installed")
+    f, c, w = _chain_files(tmp_path)
+    engine = Engine(use_native=native)
+    for name, path in (("f", f), ("c", c), ("w", w)):
+        engine.register_file(name, path)
+    assert [tuple(row.values()) for row in engine.query(CHAIN)] == [
+        ("1", "1", None), ("2", None, None), ("3", "3", "Athens")]
+    assert [row["code"] for row in engine.query(CHAIN + " WHERE c.id IS NULL")] == ["2"]
+    inner = CHAIN.replace("LEFT JOIN w", "JOIN w")
+    assert [row["code"] for row in engine.query(inner)] == ["3"]
+
+
+@pytest.mark.parametrize("how", ["lookup", "mmap", "polars"])
+def test_the_other_python_joins_keep_the_unmatched_row_too(tmp_path, how):
+    files = importlib.import_module(f"{_PKG}.core.files")
+    if how == "polars":
+        pytest.importorskip("polars")
+    engine = Engine(use_native=False, use_polars=how == "polars")
+    for name, path in zip("fcw", _chain_files(tmp_path)):
+        described = files.describe_file(path)
+        source = lambda d=described: files.read_rows(d["path"], d["columns"], d["delimiter"])
+        engine.register(name, source, filename=path if how == "mmap" else None)
+    rows = sorted(tuple(row.values()) for row in engine.query(CHAIN))
+    assert [row[0] for row in rows] == ["1", "2", "3"]
+    assert rows[1][1] is None and rows[2][2] == "Athens"

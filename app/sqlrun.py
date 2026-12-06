@@ -415,13 +415,19 @@ def python_code(sql: str, tables: List[Dict[str, Any]], options: Dict[str, Any],
         raw = "\\" in path and '"' not in path and not path.endswith("\\")
         path = f'r"{path}"' if raw else json.dumps(path, ensure_ascii=False)
         name = json.dumps(table["name"])
-        if table["format"] == "excel":
-            lines.append(f"# {table['name']}: the first sheet of the Excel file, saved as CSV by the app")
         mode = modes[table["name"]]
         if is_file_table(table):
             extra = f", ordered_by={json.dumps(table['sorted_by'])}" if mode == "sorted" else ""
+            if table["format"] == "excel":
+                book = table["path"]
+                raw = "\\" in book and '"' not in book and not book.endswith("\\")
+                path = f'r"{book}"' if raw else json.dumps(book, ensure_ascii=False)
+                if table.get("sheet"):
+                    extra += f", sheet={json.dumps(table['sheet'], ensure_ascii=False)}"
             lines.append(f"engine.register_file({name}, {path}{extra})")
             continue
+        if table["format"] == "excel":
+            lines.append(f"# {table['name']}: a sheet of the Excel file, written as CSV by excel_to_csv()")
         source = f"{'jsonl_rows' if table['format'] == 'jsonl' else 'csv_rows'}({path})"
         extra = (f", ordered_by={json.dumps(table['sorted_by'])}" if mode == "sorted"
                  else f", filename={path}" if mode == "index" else "")

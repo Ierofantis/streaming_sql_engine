@@ -230,9 +230,8 @@ class PolarsLookupJoinIterator:
             try:
                 left_key_value = self._get_key_value(self._left_row, self.left_key)
             except KeyError:
-                # Join key not found in left row, skip this row
-                self._left_row = None
-                continue
+                # The key's table had no match in an earlier LEFT JOIN: the key is NULL.
+                left_key_value = None
             
             # Skip rows with None join keys (can't join on None)
             if left_key_value is None:

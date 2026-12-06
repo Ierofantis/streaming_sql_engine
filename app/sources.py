@@ -3,7 +3,6 @@ File inspection and row sources for the File Compare app.
 """
 
 import csv
-import hashlib
 import io
 import json
 import os
@@ -19,7 +18,7 @@ from ..storage.file_index import (
     record_is_open,
 )
 
-EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
+EXCEL_EXTENSIONS = {".xlsx", ".xlsm", ".xlsb", ".xls", ".ods"}
 SAMPLE_ROWS = 20
 PROFILE_ROWS = 2000
 
@@ -108,38 +107,21 @@ def _parse_quoted(record: bytes, delimiter: str) -> Optional[List[str]]:
         return None
 
 
-def convert_excel(path: str) -> str:
-    """Convert the first sheet of an Excel file to CSV once and return the CSV path."""
-    try:
-        import openpyxl
-    except ImportError as exc:
-        raise ValueError(
-            "Reading Excel files needs the openpyxl package. Install it with: pip install openpyxl"
-        ) from exc
+def convert_excel(path: str, sheet: Optional[str] = None) -> Dict[str, Any]:
+    """
+    One sheet of a workbook as CSV, written by the library (in Rust when the
+    extension is installed) and reused until the workbook changes.
+    Returns {"path": the CSV, "sheet": the sheet read, "sheets": every sheet}.
+    """
+    from ..core.files import excel_sheets, excel_to_csv
 
-    stat = os.stat(path)
-    digest = hashlib.sha1(f"{path}|{stat.st_size}|{stat.st_mtime_ns}".encode()).hexdigest()[:16]
-    target = app_dir("converted") / f"{Path(path).stem}-{digest}.csv"
-    if target.exists():
-        return str(target)
-
-    workbook = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    try:
-        sheet = workbook.worksheets[0]
-        tmp = target.with_suffix(".tmp")
-        with open(tmp, "w", newline="", encoding="utf-8") as out:
-            writer = csv.writer(out)
-            for values in sheet.iter_rows(values_only=True):
-                if values is None or all(v is None for v in values):
-                    continue
-                writer.writerow(["" if v is None else v for v in values])
-        tmp.replace(target)
-    finally:
-        workbook.close()
-    return str(target)
+    os.environ.setdefault("SSE_CACHE_DIR", str(app_dir("converted")))
+    sheets = excel_sheets(path)
+    written = excel_to_csv(path, sheet=sheet or None)
+    return {"path": written["path"], "sheet": written["sheet"], "sheets": sheets}
 
 
-def inspect_file(path: str) -> Dict[str, Any]:
+def inspect_file(path: str, sheet: Optional[str] = None) -> Dict[str, Any]:
     """Describe a file: format, size, columns, sample rows and an estimated row count."""
     path = os.path.expanduser(path.strip().strip('"'))
     if not path:
@@ -150,11 +132,11 @@ def inspect_file(path: str) -> Dict[str, Any]:
     ext = Path(path).suffix.lower()
     source_format = "csv"
     data_path = path
+    workbook = None
     if ext in EXCEL_EXTENSIONS:
         source_format = "excel"
-        data_path = convert_excel(path)
-    elif ext == ".xls":
-        raise ValueError("Old .xls files are not supported. Save the file as .xlsx or .csv.")
+        workbook = convert_excel(path, sheet)
+        data_path = workbook["path"]
     elif ext in JSONL_EXTENSIONS:
         source_format = "jsonl"
 
@@ -199,6 +181,8 @@ def inspect_file(path: str) -> Dict[str, Any]:
         "columns": columns,
         "rows": estimated_rows,
         "rows_exact": exact,
+        "sheet": workbook["sheet"] if workbook else None,
+        "sheets": workbook["sheets"] if workbook else [],
         "sample": [[_cell(row.get(c)) for c in columns] for row in profile[:SAMPLE_ROWS]],
         "_profile": profile,
     }

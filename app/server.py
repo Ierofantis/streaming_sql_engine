@@ -19,7 +19,7 @@ from . import ask
 from .demo import generate_demo
 from .jobs import JobManager
 from .sqlrun import MAX_TABLES, TABLE_MODES, TABLE_NAME, QueryError, check_query
-from .sources import app_dir, inspect_file
+from .sources import app_dir, inspect_file, suggest_mapping
 
 STATIC = Path(__file__).parent / "static"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -35,7 +35,7 @@ async def _lifespan(_app):
 
 # A local tool sends no telemetry, whatever OpenTelemetry settings the shell carries.
 app = FastAPI(
-    title="File Compare",
+    title="streaming-sql-engine",
     docs_url=None,
     redoc_url=None,
     lifespan=_lifespan,
@@ -63,6 +63,7 @@ async def local_only(request: Request, call_next):
 
 class PathBody(BaseModel):
     path: str
+    sheet: str = ""           # for an Excel workbook; the first sheet when empty
 
 
 class SortBody(BaseModel):
@@ -73,16 +74,17 @@ class SortBody(BaseModel):
 class DemoBody(BaseModel):
     rows: int = 200_000
     sorted: bool = False
+    files: int = 2            # 2 to 4 sample files
 
 
-def _info(path: str) -> Dict[str, Any]:
+def _info(path: str, sheet: str = "") -> Dict[str, Any]:
     try:
-        info = inspect_file(path)
+        info = inspect_file(path, sheet or None)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except OSError as exc:
         raise HTTPException(status_code=400, detail=f"Could not read {path}: {exc.strerror or exc}")
-    _files[info["path"]] = info
+    _files[f"{info['path']}|{info['sheet'] or ''}"] = info
     return info
 
 
@@ -92,25 +94,30 @@ def _public(info: Dict[str, Any]) -> Dict[str, Any]:
 
 @app.post("/api/inspect")
 def api_inspect(body: PathBody):
-    return _public(_info(body.path))
+    return _public(_info(body.path, body.sheet))
 
 
 @app.post("/api/pick")
 def api_pick():
-    """Open the operating system's file dialog on this machine and return the chosen path."""
+    """Open the operating system's file dialog on this machine and return the chosen paths."""
     script = (
-        "import tkinter, tkinter.filedialog as fd\n"
+        "import json, tkinter, tkinter.filedialog as fd\n"
         "root = tkinter.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
-        "print(fd.askopenfilename(title='Choose a file', filetypes=["
-        "('Data files', '*.csv *.tsv *.txt *.jsonl *.ndjson *.xlsx *.xlsm'), ('All files', '*.*')]))\n"
+        "print(json.dumps(list(fd.askopenfilenames(title='Choose one or more files', filetypes=["
+        "('Excel and CSV files', '*.xlsx *.xlsm *.xlsb *.xls *.ods *.csv *.tsv *.txt'), "
+        "('All files', '*.*')]))))\n"
     )
     try:
         result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        return {"path": ""}
+        return {"path": "", "paths": []}
     if result.returncode != 0:
         raise HTTPException(status_code=501, detail="The file dialog is not available here. Paste the file path instead.")
-    return {"path": result.stdout.strip()}
+    try:
+        paths = [str(path) for path in json.loads(result.stdout.strip() or "[]")]
+    except ValueError:
+        paths = []
+    return {"path": paths[0] if paths else "", "paths": paths}
 
 
 @app.post("/api/sort")
@@ -118,7 +125,7 @@ def api_sort(body: SortBody):
     """Write a copy of a file sorted by one column (the library's sort_file) and describe it."""
     from ..core.files import sort_file
 
-    info = _files.get(body.path) or _info(body.path)
+    info = _info(body.path)
     if info["format"] == "jsonl":
         raise HTTPException(status_code=400, detail="Sorting is available for CSV, TSV and Excel files, not JSONL.")
     if body.column not in info["columns"]:
@@ -139,7 +146,9 @@ def api_sort(body: SortBody):
 def api_demo(body: DemoBody):
     if not 1_000 <= body.rows <= 20_000_000:
         raise HTTPException(status_code=400, detail="Choose between 1,000 and 20,000,000 rows.")
-    return generate_demo(body.rows, body.sorted)
+    if not 2 <= body.files <= 4:
+        raise HTTPException(status_code=400, detail="Choose 2, 3 or 4 sample files.")
+    return generate_demo(body.rows, body.sorted, body.files)
 
 
 def _job(job_id: str):
@@ -203,6 +212,7 @@ def api_runs():
 class TableBody(BaseModel):
     name: str
     path: str
+    sheet: str = ""           # for an Excel workbook; the first sheet when empty
     mode: str = "file"        # file, memory, sorted or index: how the table is registered
     sorted_by: str = ""       # for "sorted": the column the file is sorted by
 
@@ -240,9 +250,9 @@ def _tables(body: QueryBody) -> List[Dict[str, Any]]:
         seen.add(name.lower())
         if table.mode not in TABLE_MODES:
             raise HTTPException(status_code=400, detail=f"Unknown way to read a table: {table.mode}")
-        info = _files.get(table.path) or _info(table.path)
+        info = _files.get(f"{table.path}|{table.sheet}") or _info(table.path, table.sheet)
         tables.append({"name": name, "path": info["path"], "data_path": info["data_path"],
-                       "format": info["format"], "delimiter": info["delimiter"], "columns": info["columns"],
+                       "sheet": info["sheet"], "format": info["format"], "delimiter": info["delimiter"], "columns": info["columns"],
                        "mode": table.mode, "sorted_by": table.sorted_by})
     return tables
 
@@ -252,6 +262,31 @@ def _check(sql: str, tables: List[Dict[str, Any]], options: Dict[str, Any]) -> D
         return check_query(sql, tables, options)
     except (QueryError, OSError) as exc:
         raise QueryError(str(exc)) from None
+
+
+class SuggestBody(BaseModel):
+    tables: List[PathBody]
+
+
+@app.post("/api/suggest")
+def api_suggest(body: SuggestBody):
+    """For each file after the first: the columns that look like the same thing as a column of the first."""
+    if len(body.tables) < 2:
+        return {"matches": []}
+    infos = [_info(table.path, table.sheet) for table in body.tables[:MAX_TABLES]]
+    matches = []
+    for info in infos[1:]:
+        guess = suggest_mapping(infos[0], info)
+        matches.append({"key": guess["key"], "pairs": guess["pairs"]})
+    # Columns that look alike between the other files too, for up to six files.
+    others = []
+    if len(infos) <= 6:
+        for left in range(1, len(infos)):
+            for right in range(left + 1, len(infos)):
+                pairs = suggest_mapping(infos[left], infos[right])["pairs"]
+                if pairs:
+                    others.append({"left": left, "right": right, "pairs": pairs})
+    return {"matches": matches, "others": others}
 
 
 @app.get("/api/query/config")
@@ -307,6 +342,11 @@ def api_query_run(body: QueryBody):
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/guide")
+def guide():
+    return FileResponse(STATIC / "guide.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
