@@ -32,6 +32,10 @@
       <a href="#library">The library</a>
       <a href="https://github.com/Ierofantis/streaming_sql_engine">GitHub</a>
     </nav>
+    <button class="dark-toggle" type="button" id="dark-toggle" aria-haspopup="dialog">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 11.5A7 7 0 0 1 8.5 3.5a7 7 0 1 0 8 8z"/></svg>
+      <span>Dark mode</span>
+    </button>
     <a class="button" href="https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.0/RowReaper-1.1.0.msi">Download</a>
   </div>
 </header>
@@ -296,6 +300,35 @@ query = <span class="s">"""
   </div>
 </footer>
 
+<dialog class="dark-room" id="dark-room" aria-labelledby="dark-line">
+  <div class="dark-inner">
+    <svg class="bones" viewBox="0 0 240 330" aria-hidden="true">
+      <g class="ribcage">
+        <path d="M120 196v112" stroke="#efe8dc" stroke-width="9" stroke-linecap="round"/>
+        <path d="M62 214h116" stroke="#efe8dc" stroke-width="9" stroke-linecap="round"/>
+        <path d="M120 236c-34-10-52 6-46 30M120 236c34-10 52 6 46 30M120 262c-34-10-50 6-44 28M120 262c34-10 50 6 44 28M120 288c-28-8-42 4-38 22M120 288c28-8 42 4 38 22" stroke="#efe8dc" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </g>
+      <g class="skull">
+        <ellipse cx="120" cy="84" rx="72" ry="72" fill="#efe8dc"/>
+        <rect x="78" y="118" width="84" height="48" rx="16" fill="#efe8dc"/>
+        <path d="M70 92q22-26 44 0M126 92q22-26 44 0" stroke="#0b090a" stroke-width="11" stroke-linecap="round" fill="none"/>
+        <path d="M120 112l-9 19h18z" fill="#0b090a"/>
+        <path d="M90 166v-16M105 166v-16M120 166v-16M135 166v-16M150 166v-16" stroke="#0b090a" stroke-width="4" stroke-linecap="round"/>
+        <g class="jaw">
+          <rect x="84" y="172" width="72" height="30" rx="13" fill="#efe8dc"/>
+          <path d="M98 172v14M112 172v14M128 172v14M142 172v14" stroke="#0b090a" stroke-width="4" stroke-linecap="round"/>
+        </g>
+      </g>
+    </svg>
+    <p class="haha" aria-hidden="true"><span>HA</span><span>HA</span><span>HA</span></p>
+    <p class="dark-line" id="dark-line" aria-live="polite"></p>
+    <div class="actions">
+      <button class="button" type="button" id="dark-more">Tell me another</button>
+      <button class="button ghost" type="button" id="dark-close">Back to the light</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 // Tabs: click or arrow keys.
 document.querySelectorAll('[data-tabs]').forEach(function (group) {
@@ -319,6 +352,48 @@ document.querySelectorAll('[data-tabs]').forEach(function (group) {
     });
   });
 });
+// "Dark mode": no dark theme, only a skeleton who finds the request funny.
+(function () {
+  var lines = [
+    'Dark mode? I have been in the dark since 1348. It is overrated.',
+    'You wanted darkness. I wanted a LEFT JOIN. Neither of us got it.',
+    'SELECT * FROM dark_mode. 0 rows found in 0.0 s.',
+    'Dark mode is loading. Estimated time left: eternity.',
+    'I reap rows, not pixels. Take it up with a designer.',
+    'Your eyes hurt? Look at mine. Nothing there, and I still read 100 million rows.',
+    'Dark mode costs one soul. Your balance: 0 rows matching.',
+    'I turned the lights off once. Nobody found their files for 600 years.',
+    'Bone white is the brand colour. Complaints go to my skull.',
+    'Error 404: darkness not found. I ate it.',
+    'The only dark thing on this page is my sense of humour.',
+    'No skin, no dark circles. Stay in the light, it suits you.',
+    'I checked every core. None of them cares about your theme.',
+    'Dark mode is a feature of the afterlife. Free upgrade, one way.'
+  ];
+  var room = document.getElementById('dark-room');
+  var line = document.getElementById('dark-line');
+  var bag = [], last = '';
+  function next() {
+    if (!bag.length) {
+      bag = lines.slice();
+      for (var i = bag.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1)), keep = bag[i];
+        bag[i] = bag[j]; bag[j] = keep;
+      }
+      if (bag[bag.length - 1] === last) bag.unshift(bag.pop());
+    }
+    last = bag.pop();
+    line.textContent = last;
+  }
+  document.getElementById('dark-toggle').addEventListener('click', function () {
+    next();
+    if (room.showModal) room.showModal(); else room.setAttribute('open', '');
+  });
+  document.getElementById('dark-more').addEventListener('click', next);
+  document.getElementById('dark-close').addEventListener('click', function () {
+    if (room.close) room.close(); else room.removeAttribute('open');
+  });
+})();
 // Copy a command.
 document.querySelectorAll('[data-copy]').forEach(function (button) {
   button.addEventListener('click', function () {

@@ -186,9 +186,13 @@ footer a:hover { color: var(--pale); }
   .choices button span { display: none; }
   section { padding: 3.5rem 0; }
   .top nav { display: none; }
-  .top .button { margin-left: auto; }
+  .top .wrap { gap: 0.75rem; }
+  .dark-toggle { margin-left: auto; }
 }
 @media (max-width: 34rem) {
+  .dark-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dark-toggle { padding: 0.55rem; }
+  .dark-line { font-size: 1.5rem; }
   .choices { grid-template-columns: minmax(0, 1fr); }
   .choice-body { padding: 1.25rem; }
   .panel pre { font-size: 0.8rem; padding: 1rem; }
@@ -196,3 +200,37 @@ footer a:hover { color: var(--pale); }
 
 .reasons code, .fine code { font-size: 0.9em; background: var(--bone); border: 1px solid var(--line); border-radius: 5px; padding: 0.05em 0.35em; }
 .band .reasons div { border-top-color: var(--line); }
+
+/* The "dark mode" button and what it really opens */
+.dark-toggle { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.9rem; border-radius: 999px; border: 1.5px solid var(--night-line); background: transparent; color: var(--pale); font: 600 0.95rem/1.2 var(--text); cursor: pointer; transition: border-color 0.2s var(--ease), background 0.2s var(--ease); }
+.dark-toggle:hover { border-color: var(--pale-soft); background: var(--night-raised); }
+.dark-toggle:focus-visible { outline-color: #ff6f83; }
+.dark-toggle svg { width: 1.05rem; height: 1.05rem; flex: none; }
+
+.dark-room { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #0b090a; color: var(--pale); overflow-y: auto; }
+.dark-room[open] { display: flex; animation: lights-out 0.5s var(--ease); }
+.dark-room::backdrop { background: #0b090a; }
+.dark-inner { width: min(100% - 2.5rem, 44rem); margin: auto; padding: 2.5rem 0; text-align: center; }
+.bones { width: min(46vw, 13rem, 30vh); height: auto; margin-inline: auto; display: block; overflow: visible; transform-origin: 50% 100%; animation: shake 0.42s ease-in-out infinite alternate; }
+.bones .skull { transform-origin: 120px 170px; animation: nod 0.84s ease-in-out infinite alternate; }
+.bones .jaw { animation: cackle 0.21s ease-in-out infinite alternate; }
+.bones .ribcage { transform-origin: 120px 200px; animation: heave 0.21s ease-in-out infinite alternate; }
+.haha { margin: 1.25rem 0 0; display: flex; justify-content: center; gap: 0.9rem; font: 800 1.5rem/1 var(--display); letter-spacing: 0.04em; color: #ff6f83; }
+.haha span { animation: ha 0.63s var(--ease) infinite; }
+.haha span:nth-child(2) { animation-delay: 0.21s; }
+.haha span:nth-child(3) { animation-delay: 0.42s; }
+.dark-line { margin: 1.5rem auto 0; max-width: 22ch; min-height: 3.3em; font: 800 2.2rem/1.1 var(--display); letter-spacing: -0.025em; text-wrap: balance; }
+.dark-room .actions { justify-content: center; margin-top: 2rem; }
+.dark-room .button.ghost { background: transparent; border-color: var(--pale-soft); color: var(--pale); }
+.dark-room .button.ghost:hover { background: var(--pale); border-color: var(--pale); color: #0b090a; }
+.dark-room :focus-visible { outline-color: #ff6f83; }
+@keyframes lights-out { from { clip-path: circle(0 at calc(100% - 9rem) 2rem); } to { clip-path: circle(150% at calc(100% - 9rem) 2rem); } }
+@keyframes shake { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes nod { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(4deg) translateY(-6px); } }
+@keyframes cackle { from { transform: translateY(0); } to { transform: translateY(15px); } }
+@keyframes heave { from { transform: translateY(0); } to { transform: translateY(5px); } }
+@keyframes ha { 0%, 100% { transform: translateY(0) scale(1); opacity: 0.45; } 35% { transform: translateY(-8px) scale(1.25); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dark-room[open], .bones, .bones .skull, .bones .jaw, .bones .ribcage, .haha span { animation: none; }
+  .bones .jaw { transform: translateY(12px); }
+}
