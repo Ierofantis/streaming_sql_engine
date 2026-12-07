@@ -1,0 +1,8 @@
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; src: url("../../website/fonts/bricolage-grotesque-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; src: url("../../website/fonts/instrument-sans-latin.woff2") format("woff2"); }
+* { margin: 0; box-sizing: border-box; }
+html, body { background: #15110f; color: #f3eee3; overflow: hidden; }
+.name { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; letter-spacing: -0.035em; line-height: 0.95; }
+.name b { color: #e0263f; font-weight: 800; }
+.tag { font-family: "Instrument Sans", sans-serif; font-weight: 500; color: #cfc6b6; }
+.url { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; letter-spacing: 0.14em; color: #e0263f; }
