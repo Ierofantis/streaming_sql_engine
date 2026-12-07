@@ -271,3 +271,13 @@ footer a:hover { color: var(--pale); }
 @media (prefers-reduced-motion: reduce) {
   .dark-toggle::before { animation: none; opacity: 0.6; }
 }
+
+/* Questions */
+.faq { max-width: 48rem; margin-top: 2.5rem; border-bottom: 1px solid var(--line); }
+.faq details { border-top: 1px solid var(--line); }
+.faq summary { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; padding: 1.15rem 0; cursor: pointer; list-style: none; font: 600 1.1rem/1.35 var(--text); color: var(--ink); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; flex: none; font: 400 1.5rem/1 var(--display); color: var(--blood); }
+.faq details[open] summary::after { content: "\2212"; }
+.faq summary:hover { color: var(--blood); }
+.faq p { padding: 0 2.5rem 1.35rem 0; color: var(--ink-soft); }

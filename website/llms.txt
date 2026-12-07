@@ -1,0 +1,38 @@
+# RowReaper
+
+> RowReaper is a free, open-source Windows app that joins and compares Excel and CSV files of any size on the user's own computer. It finds the rows that are missing, changed or matching between two or more files, without uploading anything and without writing SQL. It runs on the Streaming SQL Engine, an open-source Python library with a Rust engine.
+
+## Facts
+
+- Product: RowReaper, a desktop app for Windows 10 and 11 (64-bit). Version 1.1.1, a 46 MB installer that needs no administrator rights, no Python and no Rust.
+- Price and license: free, MIT license. The app, the engine and the website are in one public repository.
+- Privacy: everything runs on the user's computer. No account, no upload, no server. Files are only read, never changed.
+- What it does: compares two or more Excel or CSV files on a shared column (a barcode, SKU, order number or email address) and returns rows found in every file, every row with what matches, or rows missing from the others.
+- No SQL needed: the user chooses with buttons; the app writes the SQL query, shows it and lets the user edit it. It also gives the same question as a Python script.
+- Size: files are read as a stream, never loaded whole. Excel itself stops at 1,048,576 rows.
+- Measured speed, on one 8-core Windows machine: two files of 100 million rows each (12 GB together) compared in 40 seconds on 8 cores, 56 s on 4, 89 s on 2 and 156 s on 1, with memory under 1 GB in every run. Four files of 1 million rows each: 0.6 seconds on 7 cores, about 40 MB of memory.
+- Other platforms: the app is Windows only. The Python library and its local web app run on Windows, macOS and Linux (Python 3.8 or newer).
+- The installer is not code-signed yet, so Windows may show "Windows protected your PC"; choose More info, then Run anyway.
+
+## Who uses it
+
+- E-shops: a catalog against a supplier's feed, to find dropped products and changed prices or stock.
+- Marketplace sellers: listings against a stock file.
+- Accounting: a bank or payment export against invoices.
+- Warehouses: the ERP's stock list against a count.
+- Data migrations: an export from the old system against one from the new.
+- Marketing and CRM: two contact lists.
+- Developers and analysts: a quick join of large CSV dumps without loading a database.
+
+## How it is built
+
+- The engine is written in Rust and reads, filters and joins files on as many cores as the user allows.
+- The library, Streaming SQL Engine, is Python: it parses the SQL, plans the joins and hands file queries to the Rust engine. It can also join PostgreSQL, MySQL, MongoDB, REST APIs and anything else Python can iterate over, in one SQL query, row by row.
+- The app is C# (.NET 10, WPF) and calls the Rust engine through a C interface.
+
+## Links
+
+- [Website](https://rowreaper.com/): what the app does, use cases, measurements
+- [Download the Windows installer](https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.1/RowReaper-1.1.1.msi): RowReaper 1.1.1, MSI
+- [Source code](https://github.com/Ierofantis/streaming_sql_engine): the app, the library and the engine
+- [Python library on PyPI](https://pypi.org/project/streaming-sql-engine/): `pip install streaming-sql-engine`
