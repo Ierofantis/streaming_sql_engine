@@ -13,6 +13,12 @@ if (-not (Test-Path (Join-Path $crate 'src\capi.rs'))) { throw "The library's Ru
 $cargo = @('cargo', (Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe')) | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
 if (-not $cargo) { throw 'Rust is needed to build the engine: https://rustup.rs' }
 
+# The compiler writes the paths of its source files into the library for error messages. Replace the parts
+# that name this computer's user and folders, so that the shipped engine does not carry them.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$remap = @("$env:USERPROFILE=~", "$Library=streaming_sql_engine", "$(Join-Path $cargoHome 'registry\src')=cargo")
+$env:CARGO_ENCODED_RUSTFLAGS = ($remap | ForEach-Object { "--remap-path-prefix=$_" }) -join [char]0x1f
+
 Push-Location $crate
 try {
     & $cargo build --release --no-default-features --features capi --target-dir (Join-Path $here 'target')

@@ -4,7 +4,7 @@
 
 ## Facts
 
-- Product: RowReaper, a desktop app for Windows 10 and 11 (64-bit). Version 1.1.1, a 46 MB installer that needs no administrator rights, no Python and no Rust.
+- Product: RowReaper, a desktop app for Windows 10 and 11 (64-bit). Version 1.1.2, a 46 MB installer that needs no administrator rights, no Python and no Rust.
 - Price and license: free, MIT license. The app, the engine and the website are in one public repository.
 - Privacy: everything runs on the user's computer. No account, no upload, no server. Files are only read, never changed.
 - What it does: compares two or more Excel or CSV files on a shared column (a barcode, SKU, order number or email address) and returns rows found in every file, every row with what matches, or rows missing from the others.
@@ -33,6 +33,6 @@
 ## Links
 
 - [Website](https://rowreaper.com/): what the app does, use cases, measurements
-- [Download the Windows installer](https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.1/RowReaper-1.1.1.msi): RowReaper 1.1.1, MSI
+- [Download the Windows installer](https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.2/RowReaper-1.1.2.msi): RowReaper 1.1.2, MSI
 - [Source code](https://github.com/Ierofantis/streaming_sql_engine): the app, the library and the engine
 - [Python library on PyPI](https://pypi.org/project/streaming-sql-engine/): `pip install streaming-sql-engine`

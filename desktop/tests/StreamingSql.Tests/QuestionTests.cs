@@ -148,7 +148,12 @@ public class QuestionTests
         Assert.Equal(["ean", "on hand"], file.Columns);
         Assert.Equal(2, file.RowCount);
         Assert.Equal(["3|12", "4|0.5"], await bench.Rows("SELECT ean, `on hand` FROM stock"));
-        Assert.Contains("engine.register_file(\"stock\", r\"" + book + "\", sheet=\"On hand\")", PythonScript.For(bench.Workspace, "SELECT ean FROM stock"));
+        Assert.Contains("engine.register_file(\"stock\", r\"" + book + "\", sheet=\"On hand\")", PythonScript.For(bench.Workspace, "SELECT ean FROM stock", home: ""));
+        // A file in the user's own folder is written without the user's name.
+        var shared = PythonScript.For(bench.Workspace, "SELECT ean FROM stock", home: Path.GetDirectoryName(book)!);
+        Assert.StartsWith("import os", shared);
+        Assert.Contains("engine.register_file(\"stock\", os.path.expanduser(r\"~\\stock.xlsx\"), sheet=\"On hand\")", shared);
+        Assert.DoesNotContain(Path.GetDirectoryName(book)!, shared);
         await Assert.ThrowsAsync<DomainException>(() => bench.Files.ChooseSheetAsync(file.Id, "Nope"));
     }
 
