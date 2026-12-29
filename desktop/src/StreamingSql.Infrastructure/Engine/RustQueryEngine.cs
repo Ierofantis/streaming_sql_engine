@@ -28,7 +28,7 @@ public sealed unsafe class RustQueryEngine : IQueryEngine
     {
         try
         {
-            return ssq_version() == 1;
+            return ssq_version() == 2;
         }
         catch (Exception problem) when (problem is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
@@ -160,6 +160,9 @@ public sealed unsafe class RustQueryEngine : IQueryEngine
                     break;
                 case IsNullExpr { Column: CellExpr cell }:
                     writer.Write((byte)8); writer.Write((uint)cell.Table); writer.Write((uint)cell.Column);
+                    break;
+                case LikeExpr { Column: CellExpr cell } like:
+                    writer.Write((byte)10); writer.Write((uint)cell.Table); writer.Write((uint)cell.Column); Text(like.Pattern);
                     break;
                 case InExpr within:
                     writer.Write((byte)9); Expression(within.Needle);

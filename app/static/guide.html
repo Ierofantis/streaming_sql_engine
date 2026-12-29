@@ -91,9 +91,10 @@ WHERE catalog.price != feed.supplier_price</pre></div>
   <ul>
     <li>Write every column with its table: <code>catalog.price</code>.</li>
     <li><code>JOIN</code> and <code>LEFT JOIN</code> on one pair of columns, the new table on the right of the <code>=</code>.</li>
-    <li><code>WHERE</code> with <code>=</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IN</code> and <code>IS NULL</code>.</li>
+    <li><code>WHERE</code> with <code>=</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IN</code>, <code>LIKE</code> and <code>IS NULL</code>.</li>
+    <li><code>catalog.name LIKE '%lamp%'</code> finds the names that contain lamp: <code>%</code> is any text, <code>_</code> is one character, and upper and lower case differ. <code>NOT LIKE</code> also keeps empty cells.</li>
     <li><code>catalog.price &gt; 100</code> compares as a number; <code>catalog.price &gt; '100'</code> compares as text.</li>
-    <li>Not available: <code>SELECT *</code>, <code>GROUP BY</code>, <code>ORDER BY</code>, <code>LIMIT</code>, <code>LIKE</code> and functions.</li>
+    <li>Not available: <code>SELECT *</code>, <code>GROUP BY</code>, <code>ORDER BY</code>, <code>LIMIT</code> and functions.</li>
   </ul>
 
   <h2>Step 3: read the result</h2>

@@ -127,6 +127,7 @@ public static class QueryPlanner
         OrExpr or => new OrExpr(Bind(or.Left, scope), Bind(or.Right, scope)),
         NotExpr not => new NotExpr(Bind(not.Inner, scope)),
         IsNullExpr isNull => new IsNullExpr(Bind(isNull.Column, scope)),
+        LikeExpr like => like with { Column = Bind(like.Column, scope) },
         InExpr inside => new InExpr(Bind(inside.Needle, scope), inside.Options.Select(option => Bind(option, scope)).ToList()),
         _ => expr,
     };
@@ -139,6 +140,7 @@ public static class QueryPlanner
         OrExpr or => Math.Max(LastTable(or.Left), LastTable(or.Right)),
         NotExpr not => LastTable(not.Inner),
         IsNullExpr isNull => LastTable(isNull.Column),
+        LikeExpr like => LastTable(like.Column),
         InExpr inside => Math.Max(LastTable(inside.Needle), inside.Options.Select(LastTable).DefaultIfEmpty(0).Max()),
         _ => 0,
     };

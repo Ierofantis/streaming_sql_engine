@@ -16,13 +16,13 @@ public sealed class SqlParser
 
     private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "select", "from", "join", "left", "inner", "outer", "on", "where", "and", "or", "not", "in", "is", "null", "as",
+        "select", "from", "join", "left", "inner", "outer", "on", "where", "and", "or", "not", "in", "is", "null", "as", "like",
     };
 
     private static readonly Dictionary<string, string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
         ["group"] = "GROUP BY", ["order"] = "ORDER BY", ["limit"] = "LIMIT", ["having"] = "HAVING",
-        ["distinct"] = "DISTINCT", ["union"] = "UNION", ["like"] = "LIKE", ["between"] = "BETWEEN",
+        ["distinct"] = "DISTINCT", ["union"] = "UNION", ["between"] = "BETWEEN",
         ["case"] = "CASE", ["right"] = "RIGHT JOIN", ["full"] = "FULL JOIN", ["cross"] = "CROSS JOIN",
         ["insert"] = "INSERT", ["update"] = "UPDATE", ["delete"] = "DELETE", ["with"] = "WITH",
     };
@@ -264,11 +264,19 @@ public sealed class SqlParser
             Expr test = new IsNullExpr(left);
             return negated ? new NotExpr(test) : test;
         }
-        var notIn = false;
-        if (IsWord("not") && _tokens[_at + 1] is { Kind: Kind.Word } after && after.Text.Equals("in", StringComparison.OrdinalIgnoreCase))
+        var negate = false;
+        if (IsWord("not") && _tokens[_at + 1] is { Kind: Kind.Word } after && after.Text.ToLowerInvariant() is "in" or "like")
         {
             _at++;
-            notIn = true;
+            negate = true;
+        }
+        if (TakeWord("like"))
+        {
+            if (left is not ColumnExpr) throw new QueryException("LIKE tests a column.");
+            if (Peek.Kind != Kind.Text) throw new QueryException("LIKE needs a pattern in single quotes, like '%lamp%'. % stands for any text and _ for one character.");
+            Expr test = new LikeExpr(left, Next().Text);
+            if (IsWord("escape")) throw new QueryException("ESCAPE is not supported: in a LIKE pattern % and _ always stand for other text.");
+            return negate ? new NotExpr(test) : test;
         }
         if (TakeWord("in"))
         {
@@ -278,7 +286,7 @@ public sealed class SqlParser
             while (TakeSymbol(",")) options.Add(Operand());
             ExpectSymbol(")");
             Expr test = new InExpr(left, options);
-            return notIn ? new NotExpr(test) : test;
+            return negate ? new NotExpr(test) : test;
         }
         if (Peek.Kind == Kind.Symbol && Peek.Text is "=" or "!=" or "<>" or "<" or ">" or "<=" or ">=")
         {

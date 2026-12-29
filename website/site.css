@@ -210,7 +210,7 @@ footer a:hover { color: var(--pale); }
   .panel pre { font-size: 0.8rem; padding: 1rem; }
 }
 
-.reasons code, .fine code { font-size: 0.9em; background: var(--bone); border: 1px solid var(--line); border-radius: 5px; padding: 0.05em 0.35em; }
+.reasons code, .fine code, details code { font-size: 0.9em; background: var(--bone); border: 1px solid var(--line); border-radius: 5px; padding: 0.05em 0.35em; }
 .band .reasons div { border-top-color: var(--line); }
 
 /* The "dark mode" button and what it really opens */

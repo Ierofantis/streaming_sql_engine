@@ -218,7 +218,7 @@ What runs where:
 | Part of the query | Runs in |
 |---|---|
 | Reading the files, `JOIN` and `LEFT JOIN` on one key | Rust |
-| `WHERE` with `=`, `!=`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `IN`, `IS NULL` | Rust |
+| `WHERE` with `=`, `!=`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `IN`, `LIKE`, `NOT LIKE`, `IS NULL` | Rust |
 | A `WHERE` condition with arithmetic (`o.qty + 1 > 2`) | Python, on the rows Rust returns |
 | A `SELECT` with expressions (`o.price * 2 AS double`) | Python, on the rows Rust returns |
 | A query that mixes a file table with any other source | Python |

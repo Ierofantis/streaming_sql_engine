@@ -22,6 +22,7 @@
 //!   3 float    f64                          8 null  u32 table, u32 column
 //!   4 compare  u8 (= != < > <= >=), expression, expression
 //!   9 in       expression, u32 count, expressions
+//!   10 like    u32 table, u32 column, text
 //! ```
 //!
 //! Columns are given by position in the file's header, counted from 0.
@@ -156,6 +157,10 @@ impl Spec<'_> {
                     options.push(self.expr(tables, paths, depth + 1)?);
                 }
                 Expr::In(needle, options)
+            }
+            10 => {
+                let (table, column) = self.column(tables, paths)?;
+                Expr::Like(table, column, self.text()?.into_bytes())
             }
             other => return Err(format!("Unknown expression: {other}")),
         })
@@ -324,7 +329,7 @@ unsafe fn say(message: &str, error: *mut u8, capacity: usize) {
 /// Version of this interface; it changes when the description of a query does.
 #[no_mangle]
 pub extern "C" fn ssq_version() -> u32 {
-    1
+    2
 }
 
 /// Cores this computer offers.

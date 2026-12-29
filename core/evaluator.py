@@ -3,6 +3,9 @@ Expression evaluator for WHERE clauses and SELECT projections.
 Optimized to reduce isinstance() checks using expression type caching.
 """
 
+import re
+from functools import lru_cache
+
 from sqlglot import expressions as exp
 
 # Cache expression type classes for faster isinstance checks
@@ -21,6 +24,7 @@ _IS_TYPE = exp.Is
 _ALIAS_TYPE = exp.Alias
 _PAREN_TYPE = exp.Paren
 _IN_TYPE = exp.In
+_LIKE_TYPE = exp.Like
 # Arithmetic operations
 _ADD_TYPE = exp.Add
 _SUB_TYPE = exp.Sub
@@ -28,6 +32,14 @@ _MUL_TYPE = exp.Mul
 _DIV_TYPE = exp.Div
 _MOD_TYPE = exp.Mod
 _NEG_TYPE = exp.Neg
+
+
+@lru_cache(maxsize=256)
+def _like_regex(pattern):
+    """A LIKE pattern as a regular expression: % is any text, _ one character."""
+    pattern = re.sub("%+", "%", pattern)
+    parts = {"%": ".*", "_": "."}
+    return re.compile("".join(parts.get(char) or re.escape(char) for char in pattern), re.DOTALL)
 
 
 def _in_values(expr):
@@ -243,6 +255,16 @@ def evaluate_expression(expr, row):
             if coerced_left == coerced_value:
                 return True
         return False
+    
+    elif expr_type is _LIKE_TYPE:
+        # LIKE: the whole text must fit the pattern, and case counts. NULL is
+        # like nothing, so NOT LIKE keeps it, the way != and NOT IN do.
+        # NOT LIKE is Like(negate=True) or Not(Like), depending on sqlglot.
+        left = evaluate_expression(expr.this, row)
+        pattern = evaluate_expression(expr.expression, row)
+        hit = (left is not None and pattern is not None
+               and _like_regex(str(pattern)).fullmatch(str(left)) is not None)
+        return hit != bool(expr.args.get("negate"))
     
     elif expr_type is _NEG_TYPE:
         # Unary minus: -5, -t.amount

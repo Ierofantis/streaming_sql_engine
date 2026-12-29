@@ -32,8 +32,9 @@ public sealed partial class QuestionService(ILanguageModel model, LicenseService
         - No SELECT *. List columns. Every column, everywhere, is written with its table or alias in front: o.price, never price.
         - A column may be renamed with AS. Give two output columns with the same name different names with AS.
         - Only JOIN (inner) and LEFT JOIN. The ON condition is exactly one equality between two columns: the column of a table that already appears earlier in the query on the LEFT of '=', the column of the table being joined on the RIGHT.
-        - WHERE may use =, !=, <, >, <=, >=, AND, OR, NOT, IN (...), IS NULL, IS NOT NULL and parentheses. Nothing else: no LIKE, BETWEEN, CASE, functions, casts or string concatenation.
+        - WHERE may use =, !=, <, >, <=, >=, AND, OR, NOT, IN (...), LIKE, NOT LIKE, IS NULL, IS NOT NULL and parentheses. Nothing else: no ILIKE, BETWEEN, CASE, functions, casts or string concatenation.
         - All values in the files are text. To compare a column as a number, compare it with a number literal without quotes: o.price > 100. To compare as text, use single quotes: o.status = 'active'. Comparing two columns compares them as text.
+        - LIKE takes a pattern in single quotes: % is any text, _ is one character, and upper and lower case differ. NOT LIKE also keeps empty cells.
         - Do not use arithmetic (+ - * /): the values are text.
         - An empty cell is NULL. To find rows of one table with no match in another, use LEFT JOIN and WHERE <joined table>.<its join column> IS NULL.
         - When a condition could meet a NULL, test IS NULL first: (o.qty IS NULL OR o.qty < 5).

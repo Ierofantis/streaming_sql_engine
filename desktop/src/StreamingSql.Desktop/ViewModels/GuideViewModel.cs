@@ -112,7 +112,8 @@ public sealed class GuideViewModel(ShellViewModel shell)
             """));
 
         Sections.Add(new GuideSection("What a query can say",
-            "SELECT columns, FROM one file, JOIN or LEFT JOIN more files on one equality each, and WHERE with =, !=, <, >, <=, >=, AND, OR, NOT, IN and IS NULL. " +
+            "SELECT columns, FROM one file, JOIN or LEFT JOIN more files on one equality each, and WHERE with =, !=, <, >, <=, >=, AND, OR, NOT, IN, LIKE and IS NULL. " +
+            "catalog.name LIKE '%lamp%' finds the names that contain lamp: % is any text, _ is one character, and upper and lower case differ. NOT LIKE also keeps empty cells. " +
             "There are no totals, no sorting and no fuzzy matching: the engine reads the first file from start to end, looks the other files up by their matching column, " +
             "and hands on each row the moment it is found."));
     }

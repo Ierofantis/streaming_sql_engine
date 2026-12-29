@@ -32,6 +32,7 @@ public sealed record AndExpr(Expr Left, Expr Right) : Expr;
 public sealed record OrExpr(Expr Left, Expr Right) : Expr;
 public sealed record NotExpr(Expr Inner) : Expr;
 public sealed record IsNullExpr(Expr Column) : Expr;
+public sealed record LikeExpr(Expr Column, string Pattern) : Expr;
 public sealed record InExpr(Expr Needle, IReadOnlyList<Expr> Options) : Expr;
 
 /// <summary>A column once the files are known: which table of the query, which column of its file.</summary>
@@ -73,6 +74,7 @@ public sealed record QueryPlan(
             case OrExpr or: Collect(or.Left, used); Collect(or.Right, used); break;
             case NotExpr not: Collect(not.Inner, used); break;
             case IsNullExpr isNull: Collect(isNull.Column, used); break;
+            case LikeExpr like: Collect(like.Column, used); break;
             case InExpr inside:
                 Collect(inside.Needle, used);
                 foreach (var option in inside.Options) Collect(option, used);

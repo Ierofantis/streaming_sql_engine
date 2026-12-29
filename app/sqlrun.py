@@ -45,11 +45,11 @@ JOIN_LABELS = {"merge": "merge join", "mmap": "MMAP join", "polars": "Polars joi
 _EVALUATED = (
     exp.Column, exp.Identifier, exp.Literal, exp.Alias, exp.Paren, exp.Null,
     exp.EQ, exp.NEQ, exp.LT, exp.GT, exp.LTE, exp.GTE,
-    exp.And, exp.Or, exp.Not, exp.Is, exp.In,
+    exp.And, exp.Or, exp.Not, exp.Is, exp.In, exp.Like,
     exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg,
 )
 _NAMES = {
-    "Like": "LIKE", "ILike": "ILIKE", "Between": "BETWEEN", "Star": "SELECT *", "Case": "CASE",
+    "Escape": "ESCAPE", "ILike": "ILIKE", "Between": "BETWEEN", "Star": "SELECT *", "Case": "CASE",
     "Boolean": "TRUE and FALSE", "Distinct": "DISTINCT", "Cast": "CAST", "Subquery": "A subquery",
     "Anonymous": "A function call", "Concat": "CONCAT", "DPipe": "The || operator",
 }

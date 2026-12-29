@@ -16,6 +16,8 @@ public class RustEngineTests
         "SELECT c.ean, c.price FROM catalog c WHERE c.price > 150 AND (c.brand = 'Aldera' OR c.brand IN ('Calyx', 'Jurek')) AND NOT c.stock < 10",
         "SELECT c.ean, w.warehouse FROM catalog c LEFT JOIN warehouse w ON c.ean = w.ean WHERE w.on_hand IS NULL OR w.on_hand >= 240.5",
         "SELECT * FROM webshop s JOIN catalog c ON s.ean = c.ean WHERE s.visible = 'no' AND s.web_price <= c.price",
+        "SELECT c.ean, c.name FROM catalog c WHERE c.name LIKE '%a%e%' AND c.brand NOT LIKE 'A%'",
+        "SELECT c.ean, w.on_hand FROM catalog c LEFT JOIN warehouse w ON c.ean = w.ean WHERE w.on_hand LIKE '1_' OR c.price LIKE '%.5_'",
     ];
 
     [Fact]
@@ -39,6 +41,30 @@ public class RustEngineTests
                 Assert.Equal(expected, await rust.Rows(sql));
                 Assert.Equal(count, await rust.Count(sql));
                 Assert.Equal(RustQueryEngine.EngineName, rust.LastEngine);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Like_means_the_same_in_both_engines()
+    {
+        string[] texts = ["Lamp", "lamp", "Desk Lamp", "L", "", "aab", "aaab", "abab", "50% off", "a_b", "two\nlines", "é", "Λάμπα", "😀", "a😀b", "x.y", "mississippi"];
+        var file = "n,x\n" + string.Concat(texts.Select((text, n) => $"{n},\"{text}\"\n"));
+        (string Pattern, string[] Fits)[] cases =
+        [
+            ("Lamp", ["Lamp"]), ("%amp", ["Lamp", "lamp", "Desk Lamp"]), ("L%", ["Lamp", "L"]), ("%", [.. texts.Where(text => text != "")]),
+            ("", []), ("_", ["L", "é", "😀"]), ("a_b", ["aab", "a_b", "a😀b"]), ("a%a%b", ["aab", "aaab", "abab"]),
+            ("Λ_μπα", ["Λάμπα"]), ("two%lines", ["two\nlines"]), ("x.y", ["x.y"]), ("%iss%ip%", ["mississippi"]),
+        ];
+        foreach (var useRust in new[] { false, true })
+        {
+            if (useRust && !RustQueryEngine.IsAvailable) continue;
+            using var bench = new Bench(useRust);
+            await bench.Add("t.csv", file);
+            foreach (var (pattern, fits) in cases)
+            {
+                Assert.Equal(fits, await bench.Rows($"SELECT x FROM t WHERE x LIKE '{pattern}'"));
+                Assert.Equal(texts.Length - fits.Length, await bench.Count($"SELECT x FROM t WHERE x NOT LIKE '{pattern}'"));
             }
         }
     }

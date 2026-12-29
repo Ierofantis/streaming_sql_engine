@@ -1565,6 +1565,8 @@ enum Expr {
     /// (table, column): true for an empty cell and for a table with no match.
     IsNull(usize, usize),
     In(Box<Expr>, Vec<Expr>),
+    /// (table, column), pattern: false for an empty cell.
+    Like(usize, usize, Vec<u8>),
 }
 
 #[derive(Clone, Copy)]
@@ -1685,6 +1687,67 @@ fn truthy(value: Val) -> bool {
     }
 }
 
+/// Where the character that starts at `at` ends. A byte that is not UTF-8 counts as one.
+fn next_char(text: &[u8], at: usize) -> usize {
+    let length = match text[at] {
+        0xC2..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF4 => 4,
+        _ => 1,
+    };
+    let mut end = at + 1;
+    while end < text.len() && end < at + length && text[end] & 0xC0 == 0x80 {
+        end += 1;
+    }
+    end
+}
+
+/// SQL's LIKE: % stands for any text, also none, and _ for one character.
+/// The whole cell must fit, and upper and lower case differ.
+fn like(text: &[u8], pattern: &[u8]) -> bool {
+    let (mut at, mut p) = (0, 0);
+    // After the last %: where the pattern goes on, and where in the text that was last tried.
+    let mut retry: Option<(usize, usize)> = None;
+    loop {
+        match pattern.get(p) {
+            Some(b'%') => {
+                p += 1;
+                if p == pattern.len() {
+                    return true;
+                }
+                retry = Some((p, at));
+                continue;
+            }
+            Some(b'_') if at < text.len() => {
+                at = next_char(text, at);
+                p += 1;
+                continue;
+            }
+            Some(&byte) if byte != b'_' && text.get(at) == Some(&byte) => {
+                at += 1;
+                p += 1;
+                continue;
+            }
+            None if at == text.len() => return true,
+            _ => {}
+        }
+        // It does not fit here: let the last % take one character more.
+        let Some((after, tried)) = retry else { return false };
+        if tried >= text.len() {
+            return false;
+        }
+        let mut from = next_char(text, tried);
+        if !matches!(pattern[after], b'%' | b'_') {
+            match memchr::memchr(pattern[after], &text[from..]) {
+                Some(skip) => from += skip,
+                None => return false,
+            }
+        }
+        retry = Some((after, from));
+        (at, p) = (from, after);
+    }
+}
+
 /// The records in hand for one row: the streamed one plus one per joined table.
 struct RowView<'r, 'x> {
     root: &'r ByteRecord,
@@ -1744,6 +1807,10 @@ fn eval<'r>(expr: &'r Expr, row: &RowView<'r, '_>) -> Result<Val<'r>, Reject> {
             }
             Val::Bool(hit)
         }
+        Expr::Like(table, column, pattern) => match row.cell(*table, *column) {
+            None => return Err(Reject),
+            Some(text) => Val::Bool(!text.is_empty() && like(text, pattern)),
+        },
     })
 }
 
@@ -2063,7 +2130,8 @@ fn column_index(tables: &[Layout], paths: &[String], table: usize, name: &str) -
 /// Build an expression from nested tuples:
 /// ("col", table, name), ("text", value), ("int", digits), ("float", value),
 /// ("cmp", op, left, right), ("and", left, right), ("or", left, right),
-/// ("not", inner), ("isnull", table, name), ("in", needle, [options]).
+/// ("not", inner), ("isnull", table, name), ("in", needle, [options]),
+/// ("like", table, name, pattern).
 #[cfg(feature = "python")]
 fn parse_expr(spec: &Bound<'_, PyAny>, tables: &[Layout], paths: &[String]) -> PyResult<Expr> {
     let kind: String = item(spec, 0)?.extract()?;
@@ -2078,6 +2146,12 @@ fn parse_expr(spec: &Bound<'_, PyAny>, tables: &[Layout], paths: &[String]) -> P
             } else {
                 Expr::IsNull(table, column)
             }
+        }
+        "like" => {
+            let table: usize = item(spec, 1)?.extract()?;
+            let name: String = item(spec, 2)?.extract()?;
+            let column = column_index(tables, paths, table, &name)?;
+            Expr::Like(table, column, item(spec, 3)?.extract::<String>()?.into_bytes())
         }
         "text" => Expr::Text(item(spec, 1)?.extract::<String>()?.into_bytes()),
         "int" => {
@@ -2904,6 +2978,7 @@ fn sse_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(excel_sheets, module)?)?;
     module.add_function(wrap_pyfunction!(excel_to_csv, module)?)?;
     module.add_class::<FileQuery>()?;
+    module.add("HAS_LIKE", true)?;
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

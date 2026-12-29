@@ -4,11 +4,12 @@
 
 ## Facts
 
-- Product: RowReaper, a desktop app for Windows 10 and 11 (64-bit). Version 1.1.2, a 46 MB installer that needs no administrator rights, no Python and no Rust.
+- Product: RowReaper, a desktop app for Windows 10 and 11 (64-bit). Version 1.2.0, a 46 MB installer that needs no administrator rights, no Python and no Rust.
 - Price and license: free, MIT license. The app, the engine and the website are in one public repository.
 - Privacy: everything runs on the user's computer. No account, no upload, no server. Files are only read, never changed.
 - What it does: compares two or more Excel or CSV files on a shared column (a barcode, SKU, order number or email address) and returns rows found in every file, every row with what matches, or rows missing from the others.
 - No SQL needed: the user chooses with buttons; the app writes the SQL query, shows it and lets the user edit it. It also gives the same question as a Python script.
+- Query language: SELECT, JOIN and LEFT JOIN on one equality each, and WHERE with =, !=, <, >, <=, >=, AND, OR, NOT, IN, LIKE, NOT LIKE and IS NULL. No GROUP BY, ORDER BY or functions.
 - Size: files are read as a stream, never loaded whole. Excel itself stops at 1,048,576 rows.
 - Measured speed, on one 8-core Windows machine: two files of 100 million rows each (12 GB together) compared in 40 seconds on 8 cores, 56 s on 4, 89 s on 2 and 156 s on 1, with memory under 1 GB in every run. Four files of 1 million rows each: 0.6 seconds on 7 cores, about 40 MB of memory.
 - Other platforms: the app is Windows only. The Python library and its local web app run on Windows, macOS and Linux (Python 3.8 or newer).
@@ -33,6 +34,6 @@
 ## Links
 
 - [Website](https://rowreaper.com/): what the app does, use cases, measurements
-- [Download the Windows installer](https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.1.2/RowReaper-1.1.2.msi): RowReaper 1.1.2, MSI
+- [Download the Windows installer](https://github.com/Ierofantis/streaming_sql_engine/releases/download/rowreaper-v1.2.0/RowReaper-1.2.0.msi): RowReaper 1.2.0, MSI
 - [Source code](https://github.com/Ierofantis/streaming_sql_engine): the app, the library and the engine
 - [Python library on PyPI](https://pypi.org/project/streaming-sql-engine/): `pip install streaming-sql-engine`

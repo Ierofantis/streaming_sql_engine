@@ -132,6 +132,15 @@ class _Compiler:
             if not options or expr.args.get("query") or expr.args.get("unnest") or expr.args.get("field"):
                 raise _Unsupported
             return ("in", self.atom(expr.this), [self.atom(option) for option in options])
+        if kind is exp.Like:
+            pattern = _unparen(expr.expression)
+            if type(pattern) is not exp.Literal or not pattern.is_string:
+                raise _Unsupported
+            if not getattr(load_extension(), "HAS_LIKE", False):
+                raise _Unsupported  # an older build of the extension
+            table, name = self.column(_unparen(expr.this))
+            test = ("like", table, name, pattern.this)
+            return ("not", test) if expr.args.get("negate") else test
         return self.atom(expr)
 
     def projection(self, expr):

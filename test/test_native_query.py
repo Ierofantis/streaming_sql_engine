@@ -117,6 +117,10 @@ QUERIES = [
     "SELECT o.id FROM orders o WHERE o.sku IS NULL OR o.qty IS NULL",
     "SELECT o.id FROM orders o WHERE NOT (o.sku = 'A' OR o.sku = 'B')",
     "SELECT o.id FROM orders o WHERE o.note",
+    "SELECT o.id, s.stock FROM orders o JOIN stock s ON o.sku = s.sku WHERE o.id < 5 AND s.stock LIKE '1%'",
+    "SELECT o.id FROM orders o WHERE o.note LIKE '%line%'",
+    "SELECT o.id FROM orders o WHERE o.note NOT LIKE '%i%' OR o.sku LIKE '_'",
+    "SELECT o.id, s.stock FROM orders o LEFT JOIN stock s ON o.sku = s.sku WHERE NOT s.stock LIKE '%0'",
     "SELECT o.id FROM orders o WHERE o.sku < o.note",
     "SELECT o.id AS same, o.sku AS same FROM orders o WHERE o.id <= 3",
     "SELECT o.id, s.stock FROM orders o JOIN stock s ON o.sku = s.sku WHERE s.stock > 10 AND o.qty > 1",
@@ -129,7 +133,7 @@ PARTLY_PYTHON = [
     "SELECT o.id, o.qty FROM orders o WHERE o.id + 0 = 3",
     "SELECT o.id, o.missing FROM orders o WHERE o.id = 1",
     "SELECT o.id, o.note FROM orders o WHERE o.missing = 1",
-    "SELECT o.id, s.stock FROM orders o JOIN stock s ON o.sku = s.sku WHERE o.id < 5 AND s.stock LIKE '1%'",
+    "SELECT o.id FROM orders o WHERE o.note LIKE o.sku",
     "SELECT id FROM orders o WHERE o.id = 1",
     "SELECT o.id, 'x' AS tag FROM orders o JOIN stock s ON o.sku = s.sku WHERE s.stock >= 50",
 ]
@@ -261,7 +265,10 @@ def _random_condition(rng, columns, depth=0):
         return f"{rng.choice(columns)} {rng.choice(['', 'NOT '])}IN ({options})"
     if roll < 0.60:
         return rng.choice(columns)
-    if roll < 0.64:  # no native form: Python applies it
+    if roll < 0.70:
+        pattern = "".join(rng.choice(["%", "%", "_", "1", "0", ".", " ", "A", "b", "é", "-"]) for _ in range(rng.randint(0, 5)))
+        return f"{rng.choice(columns)} {rng.choice(['', 'NOT '])}LIKE '{pattern}'"
+    if roll < 0.74:  # no native form: Python applies it
         return f"{rng.choice(columns)} + 1 > 2"
     return f"{atom()} {rng.choice(['=', '!=', '<>', '<', '>', '<=', '>='])} {atom()}"
 
@@ -361,6 +368,44 @@ def test_header_only_file(tmp_path):
             continue
         rows, _ = _run(tables, "SELECT o.id, s.stock FROM orders o LEFT JOIN stock s ON o.sku = s.sku", native)
         assert rows == []
+
+
+_LIKE_TEXTS = ["Lamp", "lamp", "Desk Lamp", "L", "", "aab", "aaab", "abab", "50% off", "a_b", "two\nlines", "é", "Λάμπα",
+               "Λαμπτήρας", "😀", "a😀b", "x.y", "[a]", "a\\b", "mississippi"]
+
+
+@pytest.mark.parametrize("pattern, expected", [
+    ("Lamp", ["Lamp"]),
+    ("%amp", ["Lamp", "lamp", "Desk Lamp"]),
+    ("L%", ["Lamp", "L"]),
+    ("%", [text for text in _LIKE_TEXTS if text]),
+    ("%%", [text for text in _LIKE_TEXTS if text]),
+    ("", []),
+    ("_", ["L", "é", "😀"]),
+    ("a_b", ["aab", "a_b", "a😀b", "a\\b"]),
+    ("%ab", ["aab", "aaab", "abab"]),
+    ("a%a%b", ["aab", "aaab", "abab"]),
+    ("Λ%", ["Λάμπα", "Λαμπτήρας"]),
+    ("Λ_μπα", ["Λάμπα"]),
+    ("two%lines", ["two\nlines"]),
+    ("x.y", ["x.y"]),
+    ("[a]", ["[a]"]),
+    ("%iss%ip%", ["mississippi"]),
+    ("%\\%", ["a\\b"]),
+])
+def test_like(tmp_path, pattern, expected):
+    """The same on both paths. An empty cell is like nothing, so NOT LIKE keeps it."""
+    path = _write(tmp_path / "t.csv", "n,x\n" + "".join(f'{n},"{text}"\n' for n, text in enumerate(_LIKE_TEXTS)))
+    for native in (True, False):
+        if native and not Engine.native_available():
+            continue
+        rows, how = _run({"t": path}, f"SELECT t.x FROM t WHERE t.x LIKE '{pattern}'", native)
+        assert [row["x"] for row in rows] == expected
+        assert how == ("native" if native else "python")
+        others = [text or None for text in _LIKE_TEXTS if text not in expected]
+        for test in (f"t.x NOT LIKE '{pattern}'", f"NOT t.x LIKE '{pattern}'", f"NOT (t.x LIKE '{pattern}')"):
+            rows, _ = _run({"t": path}, f"SELECT t.x FROM t WHERE {test}", native)
+            assert [row["x"] for row in rows] == others, test
 
 
 def test_in_and_negative_numbers_on_plain_sources():

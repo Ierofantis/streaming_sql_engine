@@ -491,6 +491,7 @@ The engine promises that a query returns the same rows in the same order whether
 | A NULL key matches nothing; under LEFT JOIN the row is kept | the Python join skips `None` keys the same way |
 | `price > 100` reads the cell as a number | the Python evaluator calls `int()` or `float()` on text when the other side is a number |
 | `'abc' > 100` drops the row | in Python the comparison raises, and the filter drops rows that raise |
+| `LIKE` is false for an empty cell, so `NOT LIKE` keeps it | `!=` and `NOT IN` treat an empty cell the same way |
 | `s.qty IS NULL` is true for a row with no match | the column is absent from the Python row |
 
 The number rule is the fussy one. `python_number` accepts what Python accepts: surrounding spaces, a sign, underscores between digits (`1_000`), and it treats a cell as a float only if it contains `.`, `e` or `E`, exactly as the evaluator decides. Integers are held in 128 bits.
@@ -558,7 +559,7 @@ Ideas for changing the code, from easy to hard.
 4. **Composite keys.** Let a key be two columns. The hash and the comparisons must cover both; think about what separator makes `("ab", "c")` differ from `("a", "bc")`.
 5. **A smaller tag, a bigger file.** The slot splits 64 bits as 40 + 24. What is the largest file with 44 + 20, and what does a shorter tag cost?
 6. **Files larger than memory.** Sort the probe keys by the offset they hit, in batches, so that reads of the build file move forward through the disk. Measure it on a file bigger than your RAM.
-7. **LIKE in Rust.** Add `LIKE` to the Python evaluator first, then to `Expr`, and extend the random test so that both agree.
+7. **BETWEEN in Rust.** Add `BETWEEN` to the Python evaluator first, then to `Expr` (follow how `Expr::Like` is built), and extend the random test so that both agree.
 
 To check any change, run the tests. They compare every Rust strategy with the Python joins on the same files, and every native query with the Python operators:
 

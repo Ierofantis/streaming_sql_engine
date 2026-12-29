@@ -103,6 +103,9 @@ public static class Evaluator
             }
             case IsNullExpr { Column: CellExpr cell }:
                 return Val.Of(!row.Has(cell.Table) || string.IsNullOrEmpty(row.Cell(cell.Table, cell.Column)));
+            case LikeExpr { Column: CellExpr cell } like:
+                if (!row.Has(cell.Table)) { rejected = true; return Val.Null; }
+                return Val.Of(row.Cell(cell.Table, cell.Column) is { Length: > 0 } tested && Like(tested, like.Pattern));
             case InExpr inside:
             {
                 var needle = Eval(inside.Needle, row, ref rejected);
@@ -122,6 +125,49 @@ public static class Evaluator
                 return Val.Null;
         }
     }
+
+    /// <summary>
+    /// SQL's LIKE: % stands for any text, also none, and _ for one character.
+    /// The whole text must fit, and upper and lower case differ.
+    /// </summary>
+    private static bool Like(string text, string pattern)
+    {
+        int at = 0, p = 0;
+        int after = -1, tried = 0;                            // past the last %, and where the text was last tried
+        while (true)
+        {
+            if (p == pattern.Length)
+            {
+                if (at == text.Length) return true;
+            }
+            else if (pattern[p] == '%')
+            {
+                if (++p == pattern.Length) return true;
+                after = p;
+                tried = at;
+                continue;
+            }
+            else if (at < text.Length && pattern[p] == '_')
+            {
+                at = NextCharacter(text, at);
+                p++;
+                continue;
+            }
+            else if (at < text.Length && pattern[p] == text[at])
+            {
+                at++;
+                p++;
+                continue;
+            }
+            // It does not fit here: let the last % take one character more.
+            if (after < 0 || tried >= text.Length) return false;
+            at = tried = NextCharacter(text, tried);
+            p = after;
+        }
+    }
+
+    /// <summary>A character outside the basic plane, such as an emoji, is two chars long.</summary>
+    private static int NextCharacter(string text, int at) => at + (char.IsSurrogatePair(text, at) ? 2 : 1);
 
     /// <summary>Text next to a number is read as a number when it is one.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]

@@ -13,7 +13,7 @@ From this folder (`desktop`), with the .NET 10 SDK:
 
     dotnet run --project src/StreamingSql.Desktop -c Release
 
-    dotnet test                                   # 65 tests: both engines, questions, files, licenses
+    dotnet test                                   # 75 tests: both engines, questions, files, licenses
     dotnet run --project src/StreamingSql.Desktop -c Release -- --tour docs/tour
                                                   # the app walks itself through and saves screenshots
 
@@ -50,7 +50,8 @@ proposes all but one, so the computer stays responsive; the result shows the eng
 and the cores that were really used.
 
 Supported: `SELECT … FROM … [LEFT] JOIN … ON a = b … WHERE …` with
-`= != < <= > >= AND OR NOT IN IS [NOT] NULL`. Not supported: `ORDER BY`, `GROUP BY`,
+`= != < <= > >= AND OR NOT IN [NOT] LIKE IS [NOT] NULL`. In a `LIKE` pattern `%` is any text and `_` one
+character; case counts, and `NOT LIKE` keeps empty cells. Not supported: `ORDER BY`, `GROUP BY`,
 functions, arithmetic, subqueries.
 
 Measured on this machine (8 cores):
