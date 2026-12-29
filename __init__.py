@@ -31,5 +31,5 @@ try:
 except ImportError:
     __all__ = ["Engine", "sort_file", "excel_to_csv", "excel_sheets"]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
