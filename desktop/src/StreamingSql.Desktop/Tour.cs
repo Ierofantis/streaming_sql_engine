@@ -38,8 +38,15 @@ public static class Tour
             shell.Question.Mains[1].Click.Execute(null);
             shell.Question.MissingFrom[1].Click.Execute(null);
             shell.Question.AddCondition.Execute(null);
+            shell.Question.Conditions[0].Subject = shell.Question.Conditions[0].Columns.First(option => option.Label == "feed · title");
+            shell.Question.Conditions[0].Test = ConditionRow.Tests.First(test => test.Label == "contains");
+            shell.Question.Conditions[0].Value = "a";
             await Settle();
             Shot(window, folder, "4-question-missing");
+            Scroll(window, 420);
+            await Settle();
+            Shot(window, folder, "4-question-search");
+            Scroll(window, 0);
             notes.Add($"missing: {shell.Question.SqlNote}\n{shell.Question.Sql}");
 
             shell.Question.Conditions[0].Remove.Execute(null);
@@ -75,6 +82,17 @@ public static class Tour
         }
         File.WriteAllLines(Path.Combine(folder, "tour.txt"), notes);
         System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Scrolls the page that is on screen, to show what a small screen cuts off.</summary>
+    private static void Scroll(DependencyObject from, double offset)
+    {
+        for (var at = 0; at < VisualTreeHelper.GetChildrenCount(from); at++)
+        {
+            var child = VisualTreeHelper.GetChild(from, at);
+            if (child is System.Windows.Controls.ScrollViewer { IsVisible: true, ScrollableHeight: > 100 } page) page.ScrollToVerticalOffset(offset);
+            else Scroll(child, offset);
+        }
     }
 
     private static async Task Settle()

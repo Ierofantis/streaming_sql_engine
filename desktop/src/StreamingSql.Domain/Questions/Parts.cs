@@ -26,12 +26,17 @@ public enum RowChoice
     MissingFromOthers,
 }
 
-public enum Test { Same, Differs, Greater, Less, AtLeast, AtMost, Empty, Filled }
+public enum Test { Same, Differs, Greater, Less, AtLeast, AtMost, Contains, Lacks, StartsWith, EndsWith, Empty, Filled }
 
 /// <summary>One test a row has to pass: a column against a value, against another column, or for being empty.</summary>
 public sealed record Condition(ColumnRef Subject, Test Test, bool WithColumn = false, ColumnRef? Other = null, string Value = "")
 {
     public bool NeedsNothing => Test is Test.Empty or Test.Filled;
+
+    /// <summary>A search inside the text, written with LIKE. It takes a value, not another column.</summary>
+    public bool SearchesText => Searches(Test);
+
+    public static bool Searches(Test test) => test is Test.Contains or Test.Lacks or Test.StartsWith or Test.EndsWith;
 }
 
 public static partial class SqlNames

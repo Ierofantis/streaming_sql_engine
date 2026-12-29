@@ -212,6 +212,18 @@ public sealed class Comparison
         };
         if (condition.Test == Test.Empty) return $"{condition.Subject} IS NULL";
         if (condition.Test == Test.Filled) return $"{condition.Subject} IS NOT NULL";
+        if (condition.SearchesText)
+        {
+            if (string.IsNullOrWhiteSpace(condition.Value)) return null;
+            var text = condition.Value.Replace("'", "''");
+            return condition.Test switch
+            {
+                Test.Contains => $"{condition.Subject} LIKE '%{text}%'",
+                Test.Lacks => $"{condition.Subject} NOT LIKE '%{text}%'",
+                Test.StartsWith => $"{condition.Subject} LIKE '{text}%'",
+                _ => $"{condition.Subject} LIKE '%{text}'",
+            };
+        }
         if (condition.WithColumn)
             return condition.Other is not null && Exists(_tables, condition.Other) ? $"{condition.Subject} {op} {condition.Other}" : null;
         var value = condition.Value.Trim();

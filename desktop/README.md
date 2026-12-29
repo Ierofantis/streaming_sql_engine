@@ -13,7 +13,7 @@ From this folder (`desktop`), with the .NET 10 SDK:
 
     dotnet run --project src/StreamingSql.Desktop -c Release
 
-    dotnet test                                   # 75 tests: both engines, questions, files, licenses
+    dotnet test                                   # 79 tests: both engines, questions, files, licenses
     dotnet run --project src/StreamingSql.Desktop -c Release -- --tour docs/tour
                                                   # the app walks itself through and saves screenshots
 

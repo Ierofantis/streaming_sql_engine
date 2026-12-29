@@ -100,6 +100,23 @@ public class QuestionTests
         Assert.True(bench.Questions.Check(bench.Workspace, comparison.ToSql()).Ok);
     }
 
+    [Theory]
+    [InlineData(Test.Contains, "O'Neil", "LIKE '%O''Neil%'")]
+    [InlineData(Test.Lacks, "10", "NOT LIKE '%10%'")]
+    [InlineData(Test.StartsWith, "Al", "LIKE 'Al%'")]
+    [InlineData(Test.EndsWith, "ra", "LIKE '%ra'")]
+    public async Task A_search_inside_text_is_written_with_like(Test test, string value, string written)
+    {
+        var (bench, comparison) = await Four();
+        using var _ = bench;
+        comparison.AddCondition();
+        comparison.ChangeCondition(0, new Condition(Col("catalog", "brand"), test, Value: value));
+        Assert.EndsWith($"WHERE catalog.brand {written}", comparison.ToSql());
+        Assert.True(bench.Questions.Check(bench.Workspace, comparison.ToSql()).Ok);
+        comparison.ChangeCondition(0, new Condition(Col("catalog", "brand"), test));   // unfinished: no value yet
+        Assert.DoesNotContain("WHERE", comparison.ToSql());
+    }
+
     [Fact]
     public async Task Two_chosen_columns_with_the_same_name_get_different_names_and_odd_names_are_quoted()
     {

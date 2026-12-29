@@ -54,6 +54,8 @@ public sealed class ConditionRow : Observable
     [
         new(TestKind.Same, "is the same as"), new(TestKind.Differs, "differs from"), new(TestKind.Greater, "is greater than"),
         new(TestKind.Less, "is less than"), new(TestKind.AtLeast, "is at least"), new(TestKind.AtMost, "is at most"),
+        new(TestKind.Contains, "contains"), new(TestKind.Lacks, "does not contain"),
+        new(TestKind.StartsWith, "starts with"), new(TestKind.EndsWith, "ends with"),
         new(TestKind.Empty, "is empty"), new(TestKind.Filled, "is not empty"),
     ];
 
@@ -95,7 +97,7 @@ public sealed class ConditionRow : Observable
         set
         {
             if (value is null || !Set(ref _test, value)) return;
-            Changed(nameof(NeedsOperand), nameof(ShowValue), nameof(ShowOther));
+            Changed(nameof(ShowAgainst), nameof(ShowValue), nameof(ShowOther), nameof(SearchesText));
             _changed(this);
         }
     }
@@ -123,11 +125,13 @@ public sealed class ConditionRow : Observable
         set { if (Set(ref _value, value)) _changed(this); }
     }
 
-    public bool NeedsOperand => _test.Value is not (TestKind.Empty or TestKind.Filled);
-    public bool ShowValue => NeedsOperand && !_against.Value;
-    public bool ShowOther => NeedsOperand && _against.Value;
+    private bool NeedsOperand => _test.Value is not (TestKind.Empty or TestKind.Filled);
+    public bool SearchesText => Condition.Searches(_test.Value);
+    public bool ShowAgainst => NeedsOperand && !SearchesText;
+    public bool ShowValue => NeedsOperand && !ShowOther;
+    public bool ShowOther => ShowAgainst && _against.Value;
 
-    public Condition ToCondition() => new(_subject.Ref, _test.Value, _against.Value, _against.Value ? _other.Ref : null, _value);
+    public Condition ToCondition() => new(_subject.Ref, _test.Value, ShowOther, ShowOther ? _other.Ref : null, _value);
 }
 
 /// <summary>"Columns in the result": the columns of one file.</summary>

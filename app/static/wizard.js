@@ -330,8 +330,16 @@
     "end", "user", "limit", "desc", "asc", "true", "false", "union", "having", "like", "between", "exists", "default"]);
   const OPS = [
     ["=", "is the same as"], ["!=", "differs from"], [">", "is greater than"], ["<", "is less than"],
-    [">=", "is at least"], ["<=", "is at most"], ["empty", "is empty"], ["filled", "is not empty"],
+    [">=", "is at least"], ["<=", "is at most"], ["contains", "contains"], ["lacks", "does not contain"], ["starts", "starts with"], ["ends", "ends with"],
+    ["empty", "is empty"], ["filled", "is not empty"],
   ];
+  // Searches inside the text, written with LIKE.
+  const LIKE = {
+    contains: (text) => `LIKE '%${text}%'`,
+    lacks: (text) => `NOT LIKE '%${text}%'`,
+    starts: (text) => `LIKE '${text}%'`,
+    ends: (text) => `LIKE '%${text}'`,
+  };
 
   const state = {
     step: 1,
@@ -788,6 +796,11 @@
       const left = ref(cond.t, cond.c);
       if (cond.op === "empty") { tests.push(`${left} IS NULL`); continue; }
       if (cond.op === "filled") { tests.push(`${left} IS NOT NULL`); continue; }
+      if (LIKE[cond.op]) {
+        const text = String(cond.value || "").replace(/'/g, "''");
+        if (text.trim()) tests.push(`${left} ${LIKE[cond.op](text)}`);
+        continue;
+      }
       if (cond.with === "column") {
         if (has(cond.rt, cond.rc)) tests.push(`${left} ${cond.op} ${ref(cond.rt, cond.rc)}`);
         continue;
@@ -976,6 +989,7 @@
           option.value = value;
           against.append(option);
         }
+        const search = Boolean(LIKE[cond.op]);   // looks inside the text: a value, never a column
         against.value = cond.with;
         against.addEventListener("change", () => {
           cond.with = against.value;
@@ -985,8 +999,8 @@
           }
           touched();
         });
-        row.append(against);
-        if (cond.with === "column") {
+        if (!search) row.append(against);
+        if (!search && cond.with === "column") {
           row.append(columnSelect(`${cond.rt}\u0000${cond.rc}`, last, (t, c) => { cond.rt = t; cond.rc = c; touched(); }, "Column to compare with"));
         } else {
           const value = el("input", "input grow");
@@ -994,6 +1008,10 @@
           value.placeholder = "a number or some text";
           value.setAttribute("aria-label", "Value to compare with");
           value.addEventListener("input", () => { cond.value = value.value; writeFromBuilder(); });
+          if (search) {
+            value.placeholder = "some text";
+            value.title = "Upper and lower case differ. % stands for any text and _ for any one character.";
+          }
           row.append(value);
         }
       }

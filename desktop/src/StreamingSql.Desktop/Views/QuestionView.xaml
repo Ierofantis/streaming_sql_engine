@@ -149,6 +149,10 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,0,0,6">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="2*"/>
                                             <ColumnDefinition Width="160"/>
@@ -159,7 +163,7 @@
                                         <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding Subject}" AutomationProperties.Name="Column to test"/>
                                         <ComboBox Grid.Column="1" ItemsSource="{Binding TestChoices}" SelectedItem="{Binding Test}" Margin="6,0" AutomationProperties.Name="Test"/>
                                         <ComboBox Grid.Column="2" ItemsSource="{Binding AgainstChoices}" SelectedItem="{Binding Against}" Width="120" Margin="0,0,6,0"
-                                                  Visibility="{Binding NeedsOperand, Converter={StaticResource Show}}"
+                                                  Visibility="{Binding ShowAgainst, Converter={StaticResource Show}}"
                                                   AutomationProperties.Name="Compare with a value or with another column"/>
                                         <TextBox Grid.Column="3" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}"
                                                  Visibility="{Binding ShowValue, Converter={StaticResource Show}}" AutomationProperties.Name="Value to compare with"/>
@@ -167,6 +171,9 @@
                                                   Visibility="{Binding ShowOther, Converter={StaticResource Show}}" AutomationProperties.Name="Column to compare with"/>
                                         <Button Grid.Column="4" Style="{StaticResource BtnIcon}" Content="&#xE711;" Command="{Binding Remove}" Margin="6,0,0,0"
                                                 ToolTip="Remove this condition" AutomationProperties.Name="Remove this condition"/>
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource Meta}" TextWrapping="Wrap" Margin="0,5,0,4"
+                                                   Text="Upper and lower case differ. % stands for any text and _ for any one character."
+                                                   Visibility="{Binding SearchesText, Converter={StaticResource Show}}"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
